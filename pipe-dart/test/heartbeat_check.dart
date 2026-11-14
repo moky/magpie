@@ -2,16 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-
-import 'package:magpipe/src/base.dart';
-import 'package:magpipe/src/bridge.dart';
-import 'package:magpipe/src/utils/config.dart';
-import 'package:magpipe/src/utils/hmac.dart';
-import 'package:magpipe/src/utils/coding.dart';
-import 'package:magpipe/src/utils/enigma.dart';
-import 'package:magpie_bridge/factory.dart';
-import 'package:magpie_bridge/magpie.dart';
-import 'package:magpie_bridge/protocol.dart';
+import 'package:magpipe/magpipe.dart';
 
 int failed = 0;
 void check(bool ok, String name) {
@@ -38,16 +29,18 @@ class _NoopDelegate implements MagpieDelegate {
   void onPacketSent(Magpie packet, MagPipe? pipe, MagLink link) {}
   @override
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
+  @override
+  void onUnknownPeer(Uint8List data, SocketAddress remote) {}
 }
 
 Future<void> main() async {
-  registerHmacSha256();
-
   // fake server + client on loopback
   final server = await RawDatagramSocket.bind('127.0.0.1', 0);
   final client = await RawDatagramSocket.bind('127.0.0.1', 0);
-  var factory = BridgeFactory(Enigma(), Config(), _NoopDelegate());
-  final conn = factory.createLink(client, (host: server.address, port: server.port));
+  var config = Config()..update({'heartbeat_interval': 0.2});
+  var factory = BridgeFactory(Enigma(), config);
+  final conn = factory.createLink(client, (host: server.address, port: server.port),
+      delegate: _NoopDelegate());
   Datagram? dg;
 
   // 0a: connect() -> SYN? sent
@@ -67,16 +60,14 @@ Future<void> main() async {
   server.send(synAck.pack(), client.address, client.port);
   var fromServer = await receive(client, const Duration(seconds: 1));
   check(fromServer != null, '0b: SYN! delivered');
-  conn.received(fromServer!.data);
+  conn.onReceived(fromServer!.data);
   check(conn.ready && conn.bid == 7, '0b: handshake completed');
   dg = await receive(server, const Duration(seconds: 1));
   check(dg != null, '0b: ACK! sent');
 
-  // A: idle for 11s -> PING sent, signed
-  final now = DateTime.now();
-  conn.lastSendTime = now.subtract(const Duration(seconds: 11));
-  conn.lastReceivedTime = null;
-  if (conn.needsHeartbeat(now)) conn.heartbeat(now);
+  // A: idle longer than heartbeat_interval -> PING sent, signed
+  await Future.delayed(const Duration(milliseconds: 300));
+  if (conn.needsHeartbeat()) conn.heartbeat();
   dg = await receive(server, const Duration(seconds: 1));
   check(dg != null, 'A: idle -> PING sent');
   final packet = BridgePacketFactory().parse(dg!.data);
@@ -85,37 +76,36 @@ Future<void> main() async {
   check(reliable != null && reliable.verify(secret), 'A: signed with secret');
   check(packet!.source == 7, 'A: source = bid');
   check(UTF8.decode(packet.payload)!.contains('time'), 'A: payload {"time":...}');
-  var refreshed = conn.lastSendTime!.difference(DateTime.now()).abs();
-  check(refreshed < const Duration(seconds: 1), 'A: lastSendTime refreshed');
+  var refreshed = conn.lastTimeSent!.difference(DateTime.now()).abs();
+  check(refreshed < const Duration(seconds: 1), 'A: lastTimeSent refreshed');
 
   // B: recent send -> no ping
-  conn.lastSendTime = DateTime.now();
   if (conn.needsHeartbeat()) conn.heartbeat();
   dg = await receive(server, const Duration(milliseconds: 300));
   check(dg == null, 'B: recent traffic -> no PING');
 
   // C: fresh connection (no timestamps) -> no ping
-  var fresh = factory.createLink(client, (host: server.address, port: server.port));
+  var fresh = factory.createLink(client, (host: server.address, port: server.port),
+      delegate: _NoopDelegate());
   if (fresh.needsHeartbeat()) fresh.heartbeat();
   dg = await receive(server, const Duration(milliseconds: 300));
   check(dg == null, 'C: no traffic yet -> no PING');
 
-  // D: server replies PONG -> lastReceivedTime refreshed; heartbeat suppressed
-  conn.lastSendTime = DateTime.now().subtract(const Duration(seconds: 11));
+  // D: server replies PONG -> lastTimeReceived refreshed; heartbeat suppressed
   var pong = BridgePacketFactory().pong(Uint8List.fromList([1, 2, 3]), packet).sign(secret);
   server.send(pong.pack(), client.address, client.port);
   var pongDg = await receive(client, const Duration(seconds: 1));
   check(pongDg != null, 'D: PONG delivered');
-  conn.received(pongDg!.data);
-  check(conn.lastReceivedTime != null, 'D: lastReceivedTime refreshed');
+  conn.onReceived(pongDg!.data);
+  check(conn.lastTimeReceived != null, 'D: lastTimeReceived refreshed');
   if (conn.needsHeartbeat()) conn.heartbeat();
   dg = await receive(server, const Duration(milliseconds: 300));
   check(dg == null, 'D: PONG suppresses heartbeat');
 
   // E: malformed datagram does not refresh
-  conn.lastReceivedTime = null;
-  conn.received(Uint8List.fromList([1, 2, 3]));
-  check(conn.lastReceivedTime == null, 'E: malformed -> no refresh');
+  var before = conn.lastTimeReceived;
+  conn.onReceived(Uint8List.fromList([1, 2, 3]));
+  check(identical(before, conn.lastTimeReceived), 'E: malformed -> no refresh');
 
   // F: disconnect() -> FIN? with the bound bid
   conn.disconnect();

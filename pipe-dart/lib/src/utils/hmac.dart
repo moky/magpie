@@ -71,6 +71,7 @@ extension _ConstantTimeComparison on Uint8List {
 }
 
 class _Hmac implements MacGenerator {
+  const _Hmac();
 
   @override
   Uint8List generate({
@@ -87,7 +88,8 @@ class _Hmac implements MacGenerator {
 }
 
 /// Register the default HMAC-SHA256 generator (backed by pointycastle):
-/// the connection signs every post-handshake packet with it.
+/// every constructed link does this automatically - manual calls are
+/// only needed for standalone packet-level signing/verification.
 void registerHmacSha256() {
-  HmacSha256.generator ??= _Hmac();
+  HmacSha256.generator ??= const _Hmac();
 }

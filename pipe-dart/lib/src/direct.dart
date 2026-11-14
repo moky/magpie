@@ -47,23 +47,23 @@ import 'pipe.dart';
 /// The default implementations build plain pipes; applications with
 /// special needs extend this class and override `createXxx`.
 class DirectFactory extends DirectPacketFactory {
-  const DirectFactory(this._enigma, this._config, this._delegate);
+  DirectFactory(this._enigma, this._config);
 
   final Enigma _enigma;
   final Config _config;
-  final MagpieDelegate _delegate;
 
   /// Build a pipe bound to the given connection.
   DirectPipe createPipe(MagLink conn) => DirectPipe(conn);
 
   /// Build a link to the peer endpoint: the link shares this factory
   /// (`directFactory: this`), so its pipes are built by it too.
-  DirectLink createLink(RawDatagramSocket socket, SocketAddress remote,) =>
-      DirectLink(this, socket, remote,
-        enigma: _enigma,
-        config: _config,
-        delegate: _delegate,
-      );
+  DirectLink createLink(RawDatagramSocket socket, SocketAddress remote,{
+    required MagpieDelegate delegate
+  }) => DirectLink(this, socket, remote,
+    enigma: _enigma,
+    config: _config,
+    delegate: delegate,
+  );
 
 }
 
@@ -139,7 +139,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   }
 
   /// Send a "FIN?" wave to the peer: close the direct connection
-  /// (docs/workflow.md §2.4).
+  /// (docs/workflow.md §3).
   @override
   void disconnect([DateTime? now]) {
     _ready = false;
@@ -266,7 +266,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   DirectPipe? _newPipe() => _factory.createPipe(this);
 
   @override
-  Packet? parse(Uint8List data) {
+  Packet? parsePacket(Uint8List data) {
     final packet = _factory.parse(data);
     if (packet == null) {
       return null;  // silently drop malformed datagrams
@@ -279,6 +279,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
 
   @override
   void processPacket(Packet packet) {
+    super.processPacket(packet);
     switch (packet.command) {
       case Command.SYN:
         _handleSyn(packet);
@@ -295,7 +296,6 @@ class DirectLink extends BaseLink with PayloadMixIn {
         _handleFin(packet);
         break;
     }
-    super.processPacket(packet);
   }
 
   @override

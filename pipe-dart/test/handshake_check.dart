@@ -4,14 +4,7 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 
-import 'package:magpipe/src/base.dart';
-import 'package:magpipe/src/bridge.dart';
-import 'package:magpipe/src/utils/config.dart';
-import 'package:magpipe/src/utils/hmac.dart';
-import 'package:magpipe/src/utils/coding.dart';
-import 'package:magpipe/src/utils/enigma.dart';
-import 'package:magpie_bridge/factory.dart';
-import 'package:magpie_bridge/protocol.dart';
+import 'package:magpipe/magpipe.dart';
 
 int failed = 0;
 void check(bool ok, String name) {
@@ -63,18 +56,20 @@ class _NoopDelegate implements MagpieDelegate {
   void onPacketSent(Magpie packet, MagPipe? pipe, MagLink link) {}
   @override
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
+  @override
+  void onUnknownPeer(Uint8List data, SocketAddress remote) {}
 }
 
 Future<void> main() async {
-  var enigma = Enigma();  // default key table ('TW9reS')
-  var config = Config();
   var ikm = Base64.decode('TW9reSBsb3ZlcyBNYXkgTGVlIGZvcmV2ZXIh')!;
-  registerHmacSha256();
+  var enigma = Enigma({'TW9reS': ikm});
+  var config = Config();
 
   final server = await RawDatagramSocket.bind('127.0.0.1', 0);
   final client = await RawDatagramSocket.bind('127.0.0.1', 0);
-  var factory = BridgeFactory(enigma, config, _NoopDelegate());
-  var link = factory.createLink(client, (host: server.address, port: server.port));
+  var factory = BridgeFactory(enigma, config);
+  var link = factory.createLink(client, (host: server.address, port: server.port),
+      delegate: _NoopDelegate());
 
   // 1. connect() -> SYN? announcing key names, padded to >= 512
   link.connect();
@@ -114,7 +109,7 @@ Future<void> main() async {
   server.send(synAck.pack(), client.address, client.port);
   var fromServer = await receive(client, const Duration(seconds: 1));
   check(fromServer != null, '2: SYN! delivered');
-  link.received(fromServer!.data);
+  link.onReceived(fromServer!.data);
   check(link.bid == 7, '2: bid bound');
   check(link.secret.toString() == messageKey.toString(), '2: session secret saved');
   check(link.ready, '2: link ready');

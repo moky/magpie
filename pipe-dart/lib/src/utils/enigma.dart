@@ -34,7 +34,7 @@ import 'dart:typed_data';
 import 'coding.dart';
 import 'hkdf.dart';
 
-/// Encryption context of the encrypted handshake (docs/protocol.md 6.1).
+/// Encryption context of the encrypted handshake (docs/protocol.md §6.1).
 ///
 /// [key] names the shared enigma; [info]/[aad] follow the pre-agreed
 /// formulas (both sides derive them from the bid instead of transmitting
@@ -57,14 +57,18 @@ class HkdfEnc {
   Uint8List? tag;
   Uint8List? ciphertext;
 
-  /// Serialise into the wire bundle ('enigma' field, docs/protocol.md 6.1).
+  /// Serialise into the wire bundle ('enigma' field, docs/protocol.md §6.1).
+  ///
+  /// Call after [Enigma.encryptSecret]: the tag is filled in there.
   Map<String, String> toDict() {
+    final tagBytes = tag;
+    assert(tagBytes != null, 'tag not set: encrypt first');
     return {
       'key': key,
       'algorithm': 'HKDF-SHA256+AES-256-GCM',
       'salt': Base64.encode(salt),
       'nonce': Base64.encode(nonce),
-      'tag': Base64.encode(tag!),
+      'tag': Base64.encode(tagBytes!),
     };
   }
 
@@ -136,21 +140,11 @@ class HkdfEnc {
 /// then encrypts the plaintext with AES-256-GCM (nonce, tag);
 /// `decryptSecret` does the reverse.
 class Enigma {
-  Enigma([Map<String, Uint8List>? secrets]) {
-    if (secrets != null) {
-      _secrets.addAll(secrets);
-    } else {
-      final b64 = 'TW9reSBsb3ZlcyBNYXkgTGVlIGZvcmV2ZXIh';
-      final ikm = Base64.decode(b64);
-      assert(ikm != null, 'failed to decode "$b64"');
-      _secrets.addAll({
-        'TW9reS': ikm!,
-      });
-    }
-  }
+  Enigma([Map<String, Uint8List>? dict])
+      : _secrets = dict ?? {};
 
   /// Key table: name -> ikm.
-  final Map<String, Uint8List> _secrets = {};
+  final Map<String, Uint8List> _secrets;
 
   /// Update the key table: entries in [secrets] are added, replacing
   /// existing entries with the same name; other keys are kept.
@@ -179,7 +173,7 @@ class Enigma {
   }
 
   /// Decrypt the base64-encoded secret with the named enigma
-  /// (docs/client.md 5.2): the [enc].salt field feeds HKDF-SHA256,
+  /// (docs/client.md §5.2): the [enc].salt field feeds HKDF-SHA256,
   /// whose info/aad follow the pre-agreed formulas.
   ///
   /// Returns the plaintext secret bytes, or null when the key is

@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:magpipe/src/utils/coding.dart';
+import 'package:magpipe/magpipe.dart';
 
 int failed = 0;
 void check(bool ok, String name) {

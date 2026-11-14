@@ -1,3 +1,19 @@
+## 0.3.7
+
+- Breaking: `MagLink.received` is renamed to `onReceived`;
+  `lastSendTime`/`lastReceivedTime` become read-only getters
+  `lastTimeSent`/`lastTimeReceived`.
+- Breaking: `MagHub.sendData` / `sendPacket` are removed - send through
+  the pipes (`getDirectPipe` / `getBridgePipe` → `pipe.sendData`).
+- New: `MagpieDelegate.onUnknownPeer(data, remote)` - datagrams from
+  endpoints with no registered link, for the app to dial or ignore.
+- New: `MagHub.getDirectLink` / `getBridgeLink` - the registered link
+  for an endpoint (null when not connected).
+- `BaseLink.onReceived`: the delegate observes each packet before the
+  link handles it (state machine and auto-replies run after), so the
+  log order becomes natural; handshake waves are observed
+  pre-state-change - "SYN!" while the link is not ready yet, pipe null.
+
 ## 0.3.6
 
 - Breaking: `MagpieExtensions` is removed - pipes and the delegate are

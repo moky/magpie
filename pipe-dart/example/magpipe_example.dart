@@ -28,10 +28,13 @@ class PacketPrinter implements MagpieDelegate {
   void onPacketSent(Magpie packet, MagPipe? pipe, MagLink link) {}
   @override
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
+  @override
+  void onUnknownPeer(Uint8List data, SocketAddress remote) {
+    print('<< ${data.length}B from unknown peer $remote');
+  }
 }
 
 Future<void> main() async {
-  registerHmacSha256();
   final server = (host: InternetAddress.loopbackIPv4, port: 9527);
   const peer = 42;  // the peer's bid, announced out-of-band
 
@@ -61,7 +64,7 @@ Future<void> main() async {
   // 4. send a message to the peer (sn increments per message)
   var sn = 0;
   var payload = Uint8List.fromList(utf8.encode('hello magpie'));
-  var ok = hub.sendData(payload, remote: server, target: peer, sn: ++sn);
+  var ok = hub.getBridgePipe(server, peer)?.sendData(payload, sn: ++sn) ?? false;
   print(ok ? '>> hello magpie' : '>> send failed');
 
   // ... keep the process alive to receive the peer's replies

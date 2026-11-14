@@ -2,8 +2,7 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 
-import 'package:magpipe/src/utils/coding.dart';
-import 'package:magpipe/src/utils/enigma.dart';
+import 'package:magpipe/magpipe.dart';
 
 int failed = 0;
 void check(bool ok, String name) {

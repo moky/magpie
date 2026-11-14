@@ -43,7 +43,7 @@ class DirectPipe with PayloadMixIn implements MagPipe {
   /// The link this pipe is attached to.
   final MagLink _link;
 
-  final _factory = DirectPacketFactory();
+  final _factory = const DirectPacketFactory();
 
   /// Class name shown by [toString]: the actual runtime type when asserts
   /// are enabled (debug builds), or the fixed `'DirectPipe'` otherwise.
@@ -78,11 +78,6 @@ class DirectPipe with PayloadMixIn implements MagPipe {
     return sendPacket(packet);
   }
 
-  /// Answer "PONG" to the peer's "PING": echo the payload except
-  /// 'time', which is updated to the local clock (docs/client.md §6).
-  /// Data packets (A=0, D=1) are answered "COPY" with sn/index paired
-  /// (docs/client.md §4.2, §9). The delegate observation happens at
-  /// the link level ([BaseLink.processPacket]).
   @override
   void processPacket(Packet packet) {
     if (packet.cmd == 1 && packet.command == Command.PING) {
@@ -127,7 +122,7 @@ class BridgePipe with PayloadMixIn implements MagPipe {
   final int target;  // contact's bid
   final int source;  // my bid
 
-  final _factory = BridgePacketFactory();
+  final _factory = const BridgePacketFactory();
 
   /// Class name shown by [toString]: the actual runtime type when asserts
   /// are enabled (debug builds), or the fixed `'BridgePipe'` otherwise.
@@ -168,11 +163,6 @@ class BridgePipe with PayloadMixIn implements MagPipe {
     return sendPacket(packet);
   }
 
-  /// Answer "PONG" to the peer's "PING": echo the payload except
-  /// 'time', which is updated to the local clock (docs/client.md §6).
-  /// Data packets forwarded from a peer (A=0, D=1) are answered "COPY"
-  /// with sn/index paired (docs/client.md §4.2, §9). The delegate
-  /// observation happens at the link level ([BaseLink.processPacket]).
   @override
   void processPacket(Packet packet) {
     if (packet.cmd == 1 && packet.command == Command.PING) {

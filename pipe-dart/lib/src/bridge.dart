@@ -49,11 +49,10 @@ import 'pipe.dart';
 /// The default implementations build plain pipes; applications with
 /// special needs extend this class and override `createXxx`.
 class BridgeFactory extends BridgePacketFactory {
-  const BridgeFactory(this._enigma, this._config, this._delegate);
+  BridgeFactory(this._enigma, this._config);
 
   final Enigma _enigma;
   final Config _config;
-  final MagpieDelegate _delegate;
 
   /// Build a pipe bound to the given connection: [target] is the
   /// peer's bid, [source] my own.
@@ -64,12 +63,13 @@ class BridgeFactory extends BridgePacketFactory {
 
   /// Build a link to the relay server: the link shares this factory
   /// (`bridgeFactory: this`), so its pipes are built by it too.
-  BridgeLink createLink(RawDatagramSocket socket, SocketAddress remote) =>
-      BridgeLink(this, socket, remote,
-        enigma: _enigma,
-        config: _config,
-        delegate: _delegate
-      );
+  BridgeLink createLink(RawDatagramSocket socket, SocketAddress remote,{
+    required MagpieDelegate delegate
+  }) => BridgeLink(this, socket, remote,
+    enigma: _enigma,
+    config: _config,
+    delegate: delegate,
+  );
 
 }
 
@@ -190,7 +190,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   /// not stale).
   @override
   bool isSessionStale([DateTime? now]) {
-    final lastReceived = lastReceivedTime;
+    final lastReceived = lastTimeReceived;
     if (lastReceived == null) {
       // nothing received yet: a fresh link is not stale
       return false;
@@ -257,7 +257,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     ));
   }
 
-  /// Handle the "SYN!" reply (docs/client.md 5.1/5.2): save the assigned
+  /// Handle the "SYN!" reply (docs/client.md §5.1/§5.2): save the assigned
   /// bid, decrypt the session secret and answer "ACK!".
   ///
   /// The "SYN!" payload is `{"secret": ..., "token": ..., "time": ...,
@@ -379,14 +379,16 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     if (ack != null) {
       // byte-identical to the original handshake wave: pre-signed for
       // the encrypted mode; the plain-mode ACK! must stay unsigned
-      packAndSend(ack);
+      sendPacket(ack, encryptedMode: false);
     }
   }
 
   /// Accept data from the bids in [sources]: add bridge permits
   /// (docs/protocol.md §6.2). The strictly ordered [1, 2, 3] clears all
-  /// permits and enables the wildcard. While re-handshaking, the packet
-  /// is deferred and sent once [ready].
+  /// permits and enables the wildcard.
+  ///
+  /// While re-handshaking ([bid] == 0) this is a no-op: nothing is sent
+  /// and nothing is queued - call it again once the handshake completes.
   void accept(List<int> sources) {
     bool ok = _permit(Command.ACPT, sources);
     if (!ok) {
@@ -411,8 +413,10 @@ class BridgeLink extends BaseLink with PayloadMixIn {
 
   /// Deny data from the bids in [sources]: remove bridge permits
   /// (docs/protocol.md §6.2). The strictly ordered [1, 2, 3] exits the
-  /// wildcard. While re-handshaking, the packet is deferred and sent
-  /// once [ready].
+  /// wildcard.
+  ///
+  /// While re-handshaking ([bid] == 0) this is a no-op: nothing is sent
+  /// and nothing is queued - call it again once the handshake completes.
   void deny(List<int> sources) {
     bool ok = _permit(Command.DENY, sources);
     if (!ok) {
@@ -430,9 +434,10 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   }
 
   /// Send an "ACPT"/"DENY" permit command with the [sources] list: the
-  /// pipes are updated at once (the bid is known), while the packet is
-  /// deferred when a re-handshake is still in progress (it is signed and
-  /// sent once [ready]).
+  /// pipes are updated at once (the bid is known).
+  ///
+  /// Returns false while no bid is bound (re-handshake in progress):
+  /// nothing is sent or deferred - the caller is a no-op.
   bool _permit(int command, List<int> sources) {
     final local = bid;
     if (local == 0) {
@@ -459,8 +464,8 @@ class BridgeLink extends BaseLink with PayloadMixIn {
       && sources[2] == PERMIT_ALL[2];
 
   /// wildcard
-  // ignore: non_constant_identifier_names
-  static final List<int> PERMIT_ALL = [1, 2, 3];
+  // ignore: constant_identifier_names
+  static const List<int> PERMIT_ALL = [1, 2, 3];
 
   /// Build a pipe for the peer [remote] bound to this connection: the
   /// application's delegate observes packets routed to it.
@@ -470,7 +475,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   );
 
   @override
-  Packet? parse(Uint8List data) {
+  Packet? parsePacket(Uint8List data) {
     final packet = _factory.parse(data);
     if (packet == null) {
       return null;  // silently drop malformed datagrams
@@ -509,6 +514,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
 
   @override
   void processPacket(Packet packet) {
+    super.processPacket(packet);
     switch (packet.command) {
       case Command.SYN_ACK:
         _handleSynAck(packet);
@@ -524,7 +530,6 @@ class BridgeLink extends BaseLink with PayloadMixIn {
         _handleFail(packet);
         break;
     }
-    super.processPacket(packet);
   }
 
   @override

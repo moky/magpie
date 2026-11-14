@@ -1,12 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:magpie_bridge/factory.dart';
-import 'package:magpie_bridge/protocol.dart';
-
-import 'package:magpipe/src/base.dart';
-import 'package:magpipe/src/direct.dart';
-import 'package:magpipe/src/utils/config.dart';
-import 'package:magpipe/src/utils/enigma.dart';
+import 'package:magpipe/magpipe.dart';
 
 /// no-op delegate: satisfies the link's observer contract
 class _NoopDelegate implements MagpieDelegate {
@@ -16,6 +11,8 @@ class _NoopDelegate implements MagpieDelegate {
   void onPacketSent(Magpie packet, MagPipe? pipe, MagLink link) {}
   @override
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
+  @override
+  void onUnknownPeer(Uint8List data, SocketAddress remote) {}
 }
 
 int failed = 0;
@@ -43,8 +40,10 @@ void main() async {
   // fake peer + client on loopback
   final peer = await RawDatagramSocket.bind('127.0.0.1', 0);
   final client = await RawDatagramSocket.bind('127.0.0.1', 0);
-  var factory = DirectFactory(Enigma(), Config(), _NoopDelegate());
-  final link = factory.createLink(client, (host: peer.address, port: peer.port));
+  var config = Config();
+  var factory = DirectFactory(Enigma(), config);
+  final link = factory.createLink(client, (host: peer.address, port: peer.port),
+      delegate: _NoopDelegate());
   // counters[0] = "SYN?" sent, counters[1] = "PING" sent
   final counters = [0, 0];
 
@@ -84,7 +83,7 @@ void main() async {
     'time': 0.0,
     'UDP': '127.0.0.1:${peer.port}',
   }));
-  link.received(synAck.pack());
+  link.onReceived(synAck.pack());
   drain(peer, counters);  // the "ACK!" the link just sent
   check(link.ready, 'D: handshake complete');
 
@@ -96,16 +95,18 @@ void main() async {
   check(counters[0] == 5, 'E: ready -> no extra SYN? (got ${counters[0]})');
 
   // F: idle ready link -> PING (docs/client.md §6)
-  link.lastReceivedTime = null;
-  link.lastSendTime = DateTime.now().subtract(const Duration(seconds: 11));
+  config.update({'heartbeat_interval': 0.05});
+  await Future.delayed(const Duration(milliseconds: 100));
   keepAlive();
-  drain(peer, counters);
+  for (var i = 0; i < 25 && counters[1] == 0; i++) {
+    await Future.delayed(const Duration(milliseconds: 20));
+    drain(peer, counters);
+  }
   check(counters[1] == 1, 'F: idle -> PING sent (got ${counters[1]})');
 
   // G: link-level disconnect keeps the run loop quiet afterwards
   link.disconnect();
   drain(peer, counters);
-  link.lastSendTime = DateTime.now().subtract(const Duration(seconds: 30));
   keepAlive();
   drain(peer, counters);
   check(counters[0] == 5, 'G: closed link -> no re-dial (got ${counters[0]})');

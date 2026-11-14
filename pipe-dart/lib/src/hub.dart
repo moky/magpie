@@ -29,13 +29,9 @@
  * ==============================================================================
  */
 import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:magpie_bridge/protocol.dart';
 
 import 'utils/config.dart';
 import 'utils/enigma.dart';
-import 'utils/hmac.dart';
 
 import 'base.dart';
 import 'bridge.dart';
@@ -62,7 +58,8 @@ import 'direct.dart';
 /// ```
 ///
 /// Incoming datagrams are dispatched to the connection matching the
-/// sender's endpoint; datagrams from unregistered endpoints are dropped.
+/// sender's endpoint; datagrams from unregistered endpoints are
+/// reported to the app delegate ([MagpieDelegate.onUnknownPeer]).
 class MagHub {
   /// Create the hub on a pre-bound [socket]: the app controls the
   /// binding (e.g. a fixed port).
@@ -74,15 +71,16 @@ class MagHub {
     required Enigma enigma,
     required Config config,
     required MagpieDelegate delegate
-  }) {
-    // prepare
-    registerHmacSha256();
+  }) : _delegate = delegate {
     // factories
-    _directFactory = DirectFactory(enigma, config, delegate);
-    _bridgeFactory = BridgeFactory(enigma, config, delegate);
-    // pump the shared socket: route each datagram to its connection
-    _socket.listen(_onEvent);
+    _directFactory = DirectFactory(enigma, config);
+    _bridgeFactory = BridgeFactory(enigma, config);
+    // pump the shared socket: route each datagram to its connection;
+    // socket-level errors are swallowed (see [_onSocketError])
+    _socket.listen(_onEvent, onError: _onSocketError);
   }
+
+  final MagpieDelegate _delegate;
 
   late final DirectFactory _directFactory;
   late final BridgeFactory _bridgeFactory;
@@ -118,7 +116,7 @@ class MagHub {
   DirectLink connect(SocketAddress remote) {
     var link = _directLinks[remote];
     if (link == null) {
-      link = _directFactory.createLink(_socket, remote);
+      link = _directFactory.createLink(_socket, remote, delegate: _delegate);
       _directLinks[remote] = link;
       link.connect();  // send "SYN?" (stateless handshake)
     }
@@ -131,7 +129,7 @@ class MagHub {
   BridgeLink connectBridge(SocketAddress remote) {
     var link = _bridgeLinks[remote];
     if (link == null) {
-      link = _bridgeFactory.createLink(_socket, remote);
+      link = _bridgeFactory.createLink(_socket, remote, delegate: _delegate);
       _bridgeLinks[remote] = link;
       link.connect();  // send "SYN?"
     }
@@ -143,11 +141,13 @@ class MagHub {
   /// or null when that endpoint is not registered.
   MagLink? disconnect(SocketAddress remote) {
     MagLink? link = _directLinks.remove(remote);
-    link ??= _bridgeLinks.remove(remote);
     if (link == null) {
-      return null;
+      link = _bridgeLinks.remove(remote);
+      if (link == null) {
+        return null;
+      }
     }
-    link.disconnect();  // bridge: send "FIN?"; direct: stateless no-op
+    link.disconnect();  // bridge/direct: send "FIN?"
     return link;
   }
 
@@ -165,6 +165,14 @@ class MagHub {
     _directLinks.clear();
     _socket.close();
   }
+
+  /// The registered direct link for the endpoint [remote], or null when
+  /// not connected (no auto-dial - use [connect] for that).
+  DirectLink? getDirectLink(SocketAddress remote) => _directLinks[remote];
+
+  /// The registered bridge link for the relay server [remote], or null
+  /// when not connected (no auto-dial - use [connectBridge] for that).
+  BridgeLink? getBridgeLink(SocketAddress remote) => _bridgeLinks[remote];
 
   /// Get the direct pipe to the peer [remote] (B=0): connect first,
   /// then return the pipe of the direct link.
@@ -196,64 +204,6 @@ class MagHub {
     return pipe;
   }
 
-  /// Send a pre-built packet through the connection registered for
-  /// [remote]: a bridged packet (B=1) is delivered to the peer at
-  /// `packet.target`; a direct packet (B=0) goes to the peer directly.
-  /// The connection is established on demand.
-  ///
-  /// The bridge connection must be ready (`link.ready`): a pre-ready
-  /// call trips the assert in debug builds and returns false in
-  /// release (the packet is lost); the direct connection defers the
-  /// packet until the handshake completes. Returns false also when
-  /// the connection has no pipe for [packet.target], or the pipe
-  /// fails to send.
-  bool sendPacket(Packet packet, {required SocketAddress remote}) {
-    MagPipe? pipe;
-    if (packet.bid == 0) {
-      pipe = getDirectPipe(remote);
-    } else {
-      assert(packet.source != 0 && packet.target != 0, 'bid error: $packet');
-      pipe = getBridgePipe(remote, packet.target);
-    }
-    if (pipe == null) {
-      assert(false, 'failed to get pipe: $remote');
-      return false;
-    }
-    return pipe.sendPacket(packet);
-  }
-
-  /// Send a data payload through the connection registered for [remote].
-  ///
-  /// [target] selects the transport: non-zero sends it via the bridge
-  /// link ([target] being the peer's bid, relayed by the server); zero
-  /// sends it via the direct link (no bid on the wire). The connection
-  /// is established on demand.
-  ///
-  /// Returns false when the pipe fails to send. The bridge connection
-  /// must be ready (`link.ready`): a pre-ready call trips the assert
-  /// in debug builds and returns false in release (the packet is
-  /// lost); the direct connection defers the packet until the
-  /// handshake completes.
-  bool sendData(Uint8List payload, {
-    required SocketAddress remote,
-    required int target,
-    required int sn,
-    int index = 0,
-    int count = 1,
-  }) {
-    MagPipe? pipe;
-    if (target == 0) {
-      pipe = getDirectPipe(remote);
-    } else {
-      pipe = getBridgePipe(remote, target);
-    }
-    if (pipe == null) {
-      assert(false, 'failed to get pipe: $remote');
-      return false;
-    }
-    return pipe.sendData(payload, sn: sn, index: index, count: count);
-  }
-
   /// The run loop: scan all links on schedule, calling what each link
   /// needs (docs/client.md §6, §8):
   ///   * bridge link - [BridgeLink.needsReconnect] when the server record
@@ -279,8 +229,18 @@ class MagHub {
     }
   }
 
+  /// Socket-level error: the hub has no error channel to the app, so it
+  /// is swallowed here - one bad datagram must not tear down the shared
+  /// event loop. Link-level send failures are already reported through
+  /// [MagpieDelegate.onPacketFailed].
+  void _onSocketError(Object error, StackTrace stack) {
+    // intentionally ignored
+  }
+
   /// Route each incoming datagram to the connection matching the sender's
-  /// endpoint; datagrams from unregistered endpoints are dropped silently.
+  /// endpoint; datagrams from unregistered endpoints are reported to the
+  /// app delegate ([MagpieDelegate.onUnknownPeer]) - the app decides
+  /// whether to dial them.
   void _onEvent(RawSocketEvent event) {
     if (event != RawSocketEvent.read) {
       return;
@@ -288,7 +248,13 @@ class MagHub {
     Datagram? dg;
     while ((dg = _socket.receive()) != null) {
       final remote = (host: dg!.address, port: dg.port);
-      (_bridgeLinks[remote] ?? _directLinks[remote])?.received(dg.data);
+      final link = _bridgeLinks[remote] ?? _directLinks[remote];
+      if (link == null) {
+        // unknown endpoint: the app decides - dial or ignore
+        _delegate.onUnknownPeer(dg.data, remote);
+      } else {
+        link.onReceived(dg.data);
+      }
     }
   }
 }

@@ -71,7 +71,7 @@ class HkdfSha256 {
   HkdfSha256._();
 
   /// The pluggable cipher (pointycastle-backed by default).
-  static HkdfCipher cipher = _PointycastleHkdf();
+  static HkdfCipher cipher = const _PointycastleHkdf();
 
   /// Derive the 32-byte AES key: HKDF-SHA256(ikm, salt, info).
   static Uint8List derive(Uint8List ikm, {

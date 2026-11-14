@@ -36,35 +36,53 @@ connections.
 - **Observing**: a `MagpieDelegate` receives every packet received
   through the link - handshake waves included; pass it to
   `MagHub.create` / the `MagHub` constructor (`delegate`) without
-  subclassing anything.
+  subclassing anything. Datagrams from endpoints with no registered
+  link are reported via `onUnknownPeer(data, remote)` - the app
+  decides whether to dial them.
 
 See `docs/protocol.md` in the Magpie Bridge repository for the wire
 format and `docs/client.md` for the client behaviour.
 
+## Install
+
+```yaml
+dependencies:
+  magpipe: ^0.3.7
+```
+
+Or, from the command line:
+
+```bash
+dart pub add magpipe
+```
+
 ## Usage
 
 ```dart
-var enigma = Enigma();  // feeds the encrypted handshake
-var config = Config();  // timing knobs (heartbeat/handshake intervals, ...)
-var delegate = MyDelegate();  // observes every packet (a no-op works too)
+// feeds the encrypted handshake; an empty Enigma only works against a
+// server with encrypted mode OFF. Load the shared app secrets first:
+final enigma = Enigma();
+enigma.updateSecrets({'app-key': ikmBytes});  // name -> input key material (Uint8List)
+final config = Config();  // timing knobs (heartbeat/handshake intervals, ...)
+final delegate = MyDelegate();  // observes every packet (a no-op works too)
 
-var hub = await MagHub.create(enigma: enigma, config: config, delegate: delegate);
+final hub = await MagHub.create(enigma: enigma, config: config, delegate: delegate);
 
 // bridge connection to the relay server (B=1):
-var bridge = hub.connectBridge(server);
+final bridge = hub.connectBridge(server);
 // the handshake runs in the background: getBridgePipe returns null
 // until it completes (bridge.ready)
-var bridgePipe = hub.getBridgePipe(server, targetBid);
+final bridgePipe = hub.getBridgePipe(server, targetBid);
 
 // direct connection to a peer (B=0):
-var direct = hub.connect(peer);
-var directPipe = hub.getDirectPipe(peer);
+final direct = hub.connect(peer);
+final directPipe = hub.getDirectPipe(peer);
 
 // send data through a pipe (sn/index/count for the reliability layer):
 directPipe.sendData(payload, sn: 1);
 
-// or send a pre-built packet (routed by its B flag):
-hub.sendPacket(packet, remote: server);
+// or send a pre-built packet through the same pipe:
+directPipe.sendPacket(packet);
 
 // keep-alive pass: call periodically, e.g. once a second
 hub.keepAlive(DateTime.now());

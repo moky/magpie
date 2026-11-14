@@ -1,15 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-
-import 'package:magpipe/src/hub.dart';
-import 'package:magpipe/src/base.dart';
-import 'package:magpipe/src/utils/config.dart';
-import 'package:magpipe/src/utils/hmac.dart';
-import 'package:magpipe/src/utils/coding.dart';
-import 'package:magpipe/src/utils/enigma.dart';
-import 'package:magpie_bridge/factory.dart';
-import 'package:magpie_bridge/magpie.dart';
+import 'package:magpipe/magpipe.dart';
 
 int failed = 0;
 void check(bool ok, String name) {
@@ -31,6 +23,7 @@ Future<Datagram?> receive(RawDatagramSocket s, Duration timeout) async {
 /// records packets observed through the link delegate
 class PipeRecorder implements MagpieDelegate {
   int calls = 0;
+  int unknown = 0;
   @override
   void onPacketReceived(Packet packet, MagPipe? pipe, MagLink link) => calls++;
 
@@ -39,10 +32,12 @@ class PipeRecorder implements MagpieDelegate {
 
   @override
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
+
+  @override
+  void onUnknownPeer(Uint8List data, SocketAddress remote) => unknown++;
 }
 
 Future<void> main() async {
-  registerHmacSha256();
   var recorder = PipeRecorder();
 
   // fake remote peers
@@ -79,25 +74,21 @@ Future<void> main() async {
   var pong = BridgePacketFactory().pong(Uint8List.fromList([1]), ping).sign(secret);
   server.send(pong.pack(), socket.address, socket.port);
   await Future.delayed(const Duration(milliseconds: 200));
-  check(bridge.lastReceivedTime != null, '4: datagram routed to bridge connection');
+  check(bridge.lastTimeReceived != null, '4: datagram routed to bridge connection');
 
   // 5. connect() -> DirectLink
   var direct = hub.connect((host: peer.address, port: peer.port));
   // the "SYN?" of the direct handshake is expected traffic: drain it
   await receive(peer, const Duration(milliseconds: 500));
 
-  // 5a. sendData on a pre-ready bridge link: the bridge pipe cannot
-  // exist yet (no bid), so the call trips the assert in debug builds
-  var asserted = false;
-  try {
-    hub.sendData(Uint8List.fromList([1]), remote: (host: InternetAddress.loopbackIPv4, port: 1), target: 1, sn: 1);
-  } on AssertionError {
-    asserted = true;
-  }
-  check(asserted, '5a: pre-ready bridge send trips the assert');
+  // 5a. the bridge link is ready: getBridgePipe auto-accepts and
+  // returns a pipe for the peer
+  var bridgePipe = hub.getBridgePipe((host: server.address, port: server.port), 8);
+  check(bridgePipe != null, '5a: getBridgePipe auto-accepts the peer');
 
-  // 5b. sendData on a pre-ready direct link: queued while re-handshaking
-  check(!hub.sendData(Uint8List.fromList([1]), remote: (host: peer.address, port: peer.port), target: 0, sn: 1),
+  // 5b. a pre-ready direct pipe queues sends until the handshake
+  // completes (docs/workflow.md §2.3)
+  check(!direct.getPipe(0)!.sendData(Uint8List.fromList([1]), sn: 1),
       '5b: not ready -> false');
 
   // 5c. the fake peer completes the handshake: sends its own "SYN?" —
@@ -114,7 +105,7 @@ Future<void> main() async {
   var ddg = await receive(peer, const Duration(seconds: 1));
   var dataPacket = ddg == null ? null : DirectPacketFactory().parse(ddg.data);
   check(dataPacket != null && dataPacket.sn == 1, '5d: deferred packet flushed');
-  check(hub.sendData(UTF8.encode("abc"), remote: (host: peer.address, port: peer.port), target: 0, sn: 42),
+  check(direct.getPipe(0)?.sendData(UTF8.encode("abc"), sn: 42) ?? false,
       '5d: sendData ok');
   ddg = await receive(peer, const Duration(seconds: 1));
   dataPacket = ddg == null ? null : DirectPacketFactory().parse(ddg.data);
@@ -130,12 +121,14 @@ Future<void> main() async {
   // 7. disconnect unknown endpoint -> null
   check(hub.disconnect((host: server.address, port: server.port)) == null, '7: unknown -> null');
 
-  // 8. datagram from unknown endpoint -> dropped silently
+  // 8. datagram from unknown endpoint -> reported to the delegate,
+  // the links stay silent
   var stranger = await RawDatagramSocket.bind('127.0.0.1', 0);
-  var received = direct.lastReceivedTime;
+  var received = direct.lastTimeReceived;
   stranger.send(Uint8List.fromList([9, 9, 9]), socket.address, socket.port);
   await Future.delayed(const Duration(milliseconds: 200));
-  check(identical(received, direct.lastReceivedTime), '8: unknown endpoint ignored');
+  check(identical(received, direct.lastTimeReceived), '8: unknown endpoint ignored');
+  check(recorder.unknown == 1, '8: unknown endpoint reported');
   stranger.close();
 
   // 9. pipe delegate observes the forwarded DATA packet

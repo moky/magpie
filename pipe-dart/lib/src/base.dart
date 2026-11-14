@@ -41,9 +41,18 @@ import 'utils/config.dart';
 /// and delivery of the payload, docs/client.md §4.2).
 abstract interface class MagPipe {
 
-  /// Handle one data packet forwarded by the link: the default
-  /// implementation answers "COPY" to data packets (A=0, D=1) and
-  /// "PONG" to heartbeats.
+  /// Handle one packet forwarded by the link: the default
+  /// implementations answer "PONG" to heartbeats (echoing the payload
+  /// with 'time' refreshed, docs/client.md §6) and "COPY" to data
+  /// packets (sn/index paired, docs/client.md §4.2, §9).
+  ///
+  /// The replies are stateless on purpose: duplicates are answered
+  /// "COPY" too (docs/client.md §2) - dedup is the app's job in
+  /// [MagpieDelegate.onPacketReceived] - and no state checks are
+  /// needed: the link consults the pipe only while the session is
+  /// consistent (`reconnect` clears the pipes, the handshake gates
+  /// their creation). The delegate observes each packet before this
+  /// runs ([BaseLink.onReceived]).
   void processPacket(Packet packet);
 
   /// Pack and send the datagram through the link: it is signed with
@@ -97,7 +106,7 @@ abstract interface class MagLink {
   void heartbeat([DateTime? now]);
 
   /// Called when received raw bytes from the peer.
-  void received(Uint8List data);
+  void onReceived(Uint8List data);
 
   /// Pack and send the datagram to the remote endpoint, refreshing
   /// the last-send time for the heartbeat idle check. Data commands
@@ -121,18 +130,27 @@ abstract interface class MagLink {
 /// The app layer's observer: receives every packet received through
 /// the link (docs/client.md §4.2).
 ///
-/// [pipe] is the pipe the packet is routed to - null for packets
-/// arriving before the pipe exists (e.g. handshake waves); [link] is
-/// always the link the packet arrived on.
+/// The delegate observes each packet BEFORE the link handles it: the
+/// handshake state machine and the pipe's PONG/COPY auto-replies run
+/// afterwards. Handshake waves are thus observed pre-state-change
+/// (e.g. "SYN!" while the link is not [MagLink.ready] yet) - check
+/// [MagLink.ready] before sending synchronously from the callback;
+/// [pipe] may be null for packets arriving before their pipe exists
+/// (e.g. handshake waves); [link] is always the link the packet
+/// arrived on.
+///
+/// Datagrams from endpoints with no registered link are reported by
+/// [onUnknownPeer] instead.
 abstract interface class MagpieDelegate {
 
   /// Handle one packet received through the link.
   ///
   /// Note for "FAIL" handling (docs/protocol.md §5.1): once the session
-  /// secret is bound, [parse] already verifies every signed packet
-  /// before it reaches this callback, so `packet is ReliablePacket` is
-  /// a valid authenticity check; an unsigned "FAIL" may as well be
-  /// forged - keep the handling idempotent and discern by the payload:
+  /// secret is bound, the link's `parsePacket` already verifies every
+  /// signed packet before it reaches this callback, so
+  /// `packet is ReliablePacket` is a valid authenticity check; an
+  /// unsigned "FAIL" may as well be forged - keep the handling
+  /// idempotent and discern by the payload:
   ///
   /// ```dart
   /// if (packet.command == Command.FAIL) {
@@ -158,5 +176,12 @@ abstract interface class MagpieDelegate {
   /// Called when a packet could not be sent: dropped (queue full), or
   /// a socket error occurred.
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link);
+
+  /// Called for each datagram from an endpoint with no registered
+  /// link: most likely a peer's direct-connect "SYN?", but the data
+  /// is raw and unvalidated - the app decides whether to dial
+  /// (`MagHub.connect`) or ignore. Keep it light and rate-limit: it
+  /// can be called at line rate under attack.
+  void onUnknownPeer(Uint8List data, SocketAddress remote);
 
 }

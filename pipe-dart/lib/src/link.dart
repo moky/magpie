@@ -36,6 +36,7 @@ import 'package:magpie_bridge/protocol.dart';
 
 import 'utils/config.dart';
 import 'utils/enigma.dart';
+import 'utils/hmac.dart';
 
 import 'base.dart';
 
@@ -49,7 +50,10 @@ abstract class BaseLink implements MagLink {
     required this.enigma,
     required this.config,
     required this.delegate
-  });
+  }) {
+    // every link signs and verifies out of the box
+    registerHmacSha256();
+  }
 
   /// The app layer's observer: sees every packet received through,
   /// sent over or dropped by this link.
@@ -88,15 +92,18 @@ abstract class BaseLink implements MagLink {
 
   /// The session secret bound after the "SYN!" (null = not yet);
   /// packets bound for the server are signed with it.
+  // protected
   Uint8List? get secret;
 
-  /// Time of the last outgoing datagram (refreshed by [packAndSend]:
+  /// Time of the last outgoing datagram (refreshed by [_packAndSend]:
   /// data, handshake waves and heartbeats all count).
-  DateTime? lastSendTime;
+  DateTime? _lastTimeSent;
+  DateTime? get lastTimeSent => _lastTimeSent;
 
-  /// Time of the last incoming datagram (refreshed by [processPacket]:
+  /// Time of the last incoming datagram (refreshed by [onReceived]:
   /// PONG, COPY, data and system commands all count).
-  DateTime? lastReceivedTime;
+  DateTime? _lastTimeReceived;
+  DateTime? get lastTimeReceived => _lastTimeReceived;
 
   /// Whether the link has been idle long enough for a heartbeat (H =
   /// [Config.heartbeatInterval], docs/client.md §6): neither direction
@@ -111,11 +118,11 @@ abstract class BaseLink implements MagLink {
       // handshake unfinished, or disconnected
       return false;
     }
-    // idle check: now - max(lastSendTime, lastReceivedTime) > H
+    // idle check: now - max(lastTimeSent, lastTimeReceived) > H
     // (a link that has never received anything still heartbeats on its
     // last send)
-    final lastSent = lastSendTime;
-    final lastReceived = lastReceivedTime;
+    final lastSent = lastTimeSent;
+    final lastReceived = lastTimeReceived;
     final lastActive = lastSent == null ? lastReceived
         : (lastReceived == null || lastSent.isAfter(lastReceived) ? lastSent : lastReceived);
     if (lastActive == null) {
@@ -145,15 +152,15 @@ abstract class BaseLink implements MagLink {
 
   /// Whether the handshake needs a fresh "SYN?" (docs/workflow.md §2.3):
   /// true when nothing has been sent yet (dial now), or when the last
-  /// "SYN?" went out at least [Config.handshakeInterval] ago - at most
-  /// one "SYN?" per handshake interval.
+  /// datagram went out at least [Config.handshakeInterval] ago - at most
+  /// one "SYN?" per handshake interval (any send refreshes the clock).
   // protected
   bool isHandshakeStuck([DateTime? now]) {
     if (closed) {
       // intentionally closed: the run loop never re-dials
       return false;
     }
-    final lastSent = lastSendTime;
+    final lastSent = lastTimeSent;
     if (lastSent == null) {
       // nothing sent yet: dial now
       return true;
@@ -176,33 +183,38 @@ abstract class BaseLink implements MagLink {
 
   /// Send the packets deferred while re-handshaking.
   ///
-  /// A packet queued while the secret is cleared (bridge re-handshake
-  /// window; only reachable through a held pipe reference) goes out
-  /// unsigned and is dropped by the server - an acceptable, rare loss
-  /// healed by the app-level retransmission (docs/client.md §3), so
-  /// no re-signing here on purpose.
+  /// A packet queued before [reconnect] cleared the secret (bridge
+  /// re-handshake window; only reachable through a held pipe reference)
+  /// keeps its stale signature and is dropped by the server - an
+  /// acceptable, rare loss healed by the app-level retransmission
+  /// (docs/client.md §3), so no re-signing here on purpose.
+  // protected
   void drain() {
     final deferred = List.of(_pendingPackets);
     _pendingPackets.clear();
     for (var packet in deferred) {
-      packAndSend(packet);
+      _packAndSend(packet);
     }
   }
 
   /// Pack and send the datagram as-is: no signing, no deferral - the
   /// exact bytes a previous sendPacket would have put on the wire.
-  // protected
-  bool packAndSend(Magpie packet) {
+  bool _packAndSend(Magpie packet) {
     final pipe = getPipe(packet.target);
     final data = packet.pack();
-    final size = socket.send(data, host, port);
-    if (size != data.length) {
-      delegate.onPacketFailed(packet, pipe, this);
-      return false;
+    try {
+      final size = socket.send(data, host, port);
+      if (size == data.length) {
+        _lastTimeSent = DateTime.now();
+        delegate.onPacketSent(packet, pipe, this);
+        return true;
+      }
+    } on SocketException {
+      // the socket was closed or the OS refused the datagram: report it
+      // as a failed send instead of throwing into the caller
     }
-    lastSendTime = DateTime.now();
-    delegate.onPacketSent(packet, pipe, this);
-    return true;
+    delegate.onPacketFailed(packet, pipe, this);
+    return false;
   }
 
   @override
@@ -229,14 +241,14 @@ abstract class BaseLink implements MagLink {
       case Command.FIN:
       case Command.FIN_ACK:
       case Command.NOOP:
-        return packAndSend(packet);
+        return _packAndSend(packet);
     }
     // ACPT, DENY
     // DATA, COPY
     // PING, PONG
     // ...
     if (ready) {
-      return packAndSend(packet);
+      return _packAndSend(packet);
     } else if (command != Command.PING && command != Command.PONG) {
       // waiting for handshake (bounded: keep the newest packets)
       if (_pendingPackets.length >= config.maxPendingPackets) {
@@ -251,31 +263,36 @@ abstract class BaseLink implements MagLink {
   }
 
   @override
-  void received(Uint8List data) {
-    final packet = parse(data);
+  void onReceived(Uint8List data) {
+    final packet = parsePacket(data);
     if (packet == null) {
       return;  // silently drop malformed datagrams
     }
     // any valid datagram proves the path is alive
-    lastReceivedTime = DateTime.now();
+    _lastTimeReceived = DateTime.now();
     processPacket(packet);
   }
 
   /// Parse the raw bytes into a packet: null for malformed datagrams
   /// (the link then stays silent - no delegate notification).
-  Packet? parse(Uint8List data);
+  // protected
+  Packet? parsePacket(Uint8List data);
 
-  /// Dispatch a received packet: the pipe answers PONG/COPY first, then
-  /// the app delegate observes the packet.
+  /// Dispatch a received packet: the app delegate observes it first,
+  /// then the pipe answers PONG/COPY; the command handlers (handshake
+  /// state machine, "ACK!" resend on FAIL) run in the subclass
+  /// overrides afterwards.
   ///
   /// [pipe] may be null when the packet arrives before its pipe exists
   /// (e.g. handshake waves) - the app distinguishes via this link.
+  // protected
   void processPacket(Packet packet) {
-    // 1. call pipe to reply PONG/COPY
     final pipe = getPipe(packet.source);
-    pipe?.processPacket(packet);
-    // 2. call app to process the payload
+    // 1. the app observes the packet before the link handles it
     delegate.onPacketReceived(packet, pipe, this);
+    // 2. call pipe to reply PONG/COPY
+    pipe?.processPacket(packet);
+    // 3. override to handle SYN?/SYN!/ACK!/FIN?/FIN!/FAIL
   }
 
 }
