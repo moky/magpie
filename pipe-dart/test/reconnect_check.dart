@@ -94,7 +94,7 @@ void main() async {
   check(counters[1] == 0, 'E: fresh ACK! -> no PING yet');
   check(counters[0] == 5, 'E: ready -> no extra SYN? (got ${counters[0]})');
 
-  // F: idle ready link -> PING (docs/client.md §6)
+  // F: idle ready link -> PING (docs/client.md section 6)
   config.update({'heartbeat_interval': 0.05});
   await Future.delayed(const Duration(milliseconds: 100));
   keepAlive();

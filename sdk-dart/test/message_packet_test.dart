@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:magpie_bridge/magpie_bridge.dart';
 import 'package:test/test.dart';
 
+import '../example/coding.dart';
 import '../example/hmac.dart';
 
 void main() {
@@ -19,7 +20,7 @@ void main() {
 
   group('BridgePacket round-trip', () {
     test('SYN? packet', () {
-      final payload = Uint8List.fromList('{"time":123.45}'.codeUnits);
+      final payload = UTF8.encode('{"time":123.45}');
       final syn = bridge.syn(payload, source: 12345);
       final wire = syn.pack();
 
@@ -55,7 +56,7 @@ void main() {
 
     test('signed packet verifies', () {
       final secret = Uint8List.fromList(List.filled(32, 7));
-      final payload = Uint8List.fromList('{"time":1.0}'.codeUnits);
+      final payload = UTF8.encode('{"time":1.0}');
       final ping = bridge.ping(payload, source: 123);
       final signed = ping.sign(secret);
       final wire = signed.pack();
@@ -71,7 +72,7 @@ void main() {
 
     test('signed packet re-packs to the same wire bytes', () {
       final secret = Uint8List.fromList(List.filled(32, 7));
-      final ping = bridge.ping(Uint8List.fromList('{}'.codeUnits), source: 9);
+      final ping = bridge.ping(UTF8.encode('{}'), source: 9);
       final wire = ping.sign(secret).pack();
 
       final parsed = bridge.parse(wire) as ReliablePacket;
@@ -100,8 +101,30 @@ void main() {
     });
 
     test('direct factory rejects bridge packets', () {
-      final wire = bridge.ack(Uint8List.fromList('{}'.codeUnits), source: 1).pack();
+      final wire = bridge.ack(UTF8.encode('{}'), source: 1).pack();
       expect(direct.parse(wire), isNull);
+    });
+  });
+
+  group('fragment constraints', () {
+    test('fragmented packet requires sn', () {
+      expect(
+        () => bridge.data(Uint8List(1), target: 1, source: 2,
+            sn: 0, index: 1, count: 5),
+        throwsA(isA<AssertionError>()),
+      );
+      expect(
+        () => direct.data(Uint8List(1), sn: 0, index: 1, count: 5),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+
+    test('fragment index must be inside count', () {
+      expect(
+        () => bridge.data(Uint8List(1), target: 1, source: 2,
+            sn: 1, index: 5, count: 5),
+        throwsA(isA<AssertionError>()),
+      );
     });
   });
 

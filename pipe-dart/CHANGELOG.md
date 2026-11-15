@@ -1,10 +1,13 @@
-## 0.3.7
+## 1.0.0
 
 - Breaking: `MagLink.received` is renamed to `onReceived`;
   `lastSendTime`/`lastReceivedTime` become read-only getters
   `lastTimeSent`/`lastTimeReceived`.
 - Breaking: `MagHub.sendData` / `sendPacket` are removed - send through
   the pipes (`getDirectPipe` / `getBridgePipe` → `pipe.sendData`).
+- Breaking: the enigma bundle carries a Base64-encoded `aad`
+  ('magpie-v1:time=$time'); the receiver parses the time from the
+  bundle instead of recomputing it (anti-replay).
 - New: `MagpieDelegate.onUnknownPeer(data, remote)` - datagrams from
   endpoints with no registered link, for the app to dial or ignore.
 - New: `MagHub.getDirectLink` / `getBridgeLink` - the registered link

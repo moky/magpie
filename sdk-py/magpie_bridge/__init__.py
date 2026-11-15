@@ -28,16 +28,16 @@
 # SOFTWARE.
 # ==============================================================================
 
-""" Magpie Bridge (MP) — UDP relay messaging protocol SDK for Python.
+""" Magpie Bridge (MP) - UDP relay messaging protocol SDK for Python.
 
     Re-exports here:
 
-    * `protocol` subpackage — wire-format constants, header calculations,
+    * `protocol` subpackage - wire-format constants, header calculations,
       the Magpie / Packet interfaces and the reserved Command values;
-    * packet classes — MessagePacket, BasePacket, ReliablePacket,
+    * packet classes - MessagePacket, BasePacket, ReliablePacket,
       DirectPacket, BridgePacket, plus the pluggable MacGenerator /
       HmacSha256 utilities;
-    * factories — MessagePacketFactory (shared datagram validation) and
+    * factories - MessagePacketFactory (shared datagram validation) and
       the per-kind instruction factories (BridgePacketFactory,
       DirectPacketFactory).
 
@@ -84,10 +84,10 @@ __all__ = [
     'DirectPacket',
     'BridgePacket',
 
-    'MacGenerator', 'HmacSha256',
-
     'MessagePacketFactory',
     'DirectPacketFactory',
     'BridgePacketFactory',
+
+    'MacGenerator', 'HmacSha256',
 
 ]

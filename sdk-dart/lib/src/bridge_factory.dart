@@ -34,7 +34,6 @@ import 'protocol/command.dart';
 import 'protocol/magpie.dart';
 import 'protocol/protocol.dart';
 
-import 'packet.dart';
 import 'reliable.dart';
 import 'packet_factory.dart';
 
@@ -268,7 +267,7 @@ class BridgePacketFactory extends MessagePacketFactory {
   //  Reply factories (bid swapped, other fields copied from the request).
   //
 
-  /// Reply (PONG, A=1): answer a client's [PING].
+  /// Reply (PONG, A=1): answer a client's PING.
   ///
   /// [packet] is the PING being answered.
   /// [response] is the application data.
@@ -286,7 +285,7 @@ class BridgePacketFactory extends MessagePacketFactory {
     payload: response,
   );
 
-  /// Reply (FIN!, A=1): confirm a client's [FIN] shutdown request.
+  /// Reply (FIN!, A=1): confirm a client's FIN shutdown request.
   ///
   /// [packet] is the FIN? being answered.
   /// [response] is the application data.
@@ -316,7 +315,7 @@ class BridgePacketFactory extends MessagePacketFactory {
   /// [index] is the fragment offset within the transfer.
   /// [count] is the total number of fragments.
   ///
-  /// [command] stays 0 (C=0) to keep the header small.
+  /// The command stays 0 (C=0) to keep the header small.
   ///
   /// Returns a DATA packet.
   BridgePacket data(Uint8List payload, {
@@ -343,7 +342,7 @@ class BridgePacketFactory extends MessagePacketFactory {
   /// [target]/[source] are swapped.
   /// [response] is the app-defined acknowledgement content.
   ///
-  /// Returns a COPY reply addressed to [packet.source].
+  /// Returns a COPY reply addressed to `packet.source`.
   BridgePacket copy(Uint8List response, Magpie packet) => BridgePacket.create(
     ack: 1,
     target: packet.source,
@@ -363,11 +362,12 @@ class BridgePacketFactory extends MessagePacketFactory {
   ///
   /// [buffer] is the raw UDP datagram to parse.
   ///
-  /// Basic header validation is shared with [MessagePacket.decode]; here we
-  /// then enforce B=1 and the tail rule: tail < 0 is rejected, tail == 0
-  /// yields a plain [BridgePacket], tail == 32 yields a [ReliablePacket]
-  /// whose attachment is the trailing 32 bytes. The attachment is NOT
-  /// verified here; the caller does that once the secret is known.
+  /// Basic header validation is shared with [MessagePacketFactory.parse];
+  /// here we then enforce B=1 and the tail rule: tail < 0 is rejected,
+  /// tail == 0 yields a plain [BridgePacket], tail == 32 yields a
+  /// [ReliablePacket] whose attachment is the trailing 32 bytes. The
+  /// attachment is NOT verified here; the caller does that once the
+  /// secret is known.
   @override
   Packet? parse(Uint8List buffer) {
     final packet = super.parse(buffer);

@@ -53,8 +53,9 @@ class _ColorFormatter(logging.Formatter):
     """Console formatter: colorize records by level.
 
     ERROR red, WARNING yellow, DEBUG gray; INFO keeps the terminal's
-    default color. File handlers keep the plain formatter, so log files
-    stay free of ANSI escape sequences.
+    default color. The same formatter is attached to the file handler
+    too, so log files contain ANSI escape codes (see README: strip
+    them before feeding line-based analysis tools).
     """
 
     _COLORS = {

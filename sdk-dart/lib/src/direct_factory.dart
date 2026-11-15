@@ -143,7 +143,7 @@ class DirectPacketFactory extends MessagePacketFactory {
   //  Reply factories (fields copied from the request).
   //
 
-  /// Reply (PONG, A=1): answer a peer's [PING].
+  /// Reply (PONG, A=1): answer a peer's PING.
   ///
   /// [packet] is the PING being answered.
   /// [response] is the application data.
@@ -159,7 +159,7 @@ class DirectPacketFactory extends MessagePacketFactory {
     payload: response,
   );
 
-  /// Reply (FIN!, A=1): confirm a peer's [FIN] shutdown request.
+  /// Reply (FIN!, A=1): confirm a peer's FIN shutdown request.
   ///
   /// [packet] is the FIN? being answered.
   /// [response] is the application data.
@@ -186,7 +186,7 @@ class DirectPacketFactory extends MessagePacketFactory {
   /// [index] is the fragment offset within the transfer.
   /// [count] is the total number of fragments.
   ///
-  /// [command] stays 0 (C=0) to keep the header small.
+  /// The command stays 0 (C=0) to keep the header small.
   ///
   /// Returns a DATA packet.
   DirectPacket data(Uint8List payload, {
@@ -226,8 +226,10 @@ class DirectPacketFactory extends MessagePacketFactory {
   ///
   /// [buffer] is the raw UDP datagram to parse.
   ///
-  /// Direct packets never carry an attachment: the whole buffer must equal
-  /// header + payload, and B must be 0.
+  /// B must be 0. The protocol does not require an attachment on direct
+  /// links; the tail may be 0 or 32 bytes. A 32-byte tail is kept as an
+  /// optional app-level HMAC attachment (never verified here; the app
+  /// decides), and any other tail is rejected as malformed.
   @override
   Packet? parse(Uint8List buffer) {
     final packet = super.parse(buffer);

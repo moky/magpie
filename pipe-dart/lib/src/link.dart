@@ -106,7 +106,7 @@ abstract class BaseLink implements MagLink {
   DateTime? get lastTimeReceived => _lastTimeReceived;
 
   /// Whether the link has been idle long enough for a heartbeat (H =
-  /// [Config.heartbeatInterval], docs/client.md §6): neither direction
+  /// [Config.heartbeatInterval], docs/client.md section 6): neither direction
   /// has seen traffic for longer than H.
   ///
   /// Returns false when the handshake is unfinished (the run loop
@@ -134,7 +134,7 @@ abstract class BaseLink implements MagLink {
   }
 
   /// Whether the manager should re-connect this link on this tick
-  /// (docs/client.md §6, §8):
+  /// (docs/client.md section 6, section 8):
   ///
   ///   * ready link - only when the session has gone silent
   ///     ([isSessionStale], overridden by each link type);
@@ -150,7 +150,7 @@ abstract class BaseLink implements MagLink {
     return isHandshakeStuck(now);
   }
 
-  /// Whether the handshake needs a fresh "SYN?" (docs/workflow.md §2.3):
+  /// Whether the handshake needs a fresh "SYN?" (docs/workflow.md section 2.3):
   /// true when nothing has been sent yet (dial now), or when the last
   /// datagram went out at least [Config.handshakeInterval] ago - at most
   /// one "SYN?" per handshake interval (any send refreshes the clock).
@@ -183,11 +183,11 @@ abstract class BaseLink implements MagLink {
 
   /// Send the packets deferred while re-handshaking.
   ///
-  /// A packet queued before [reconnect] cleared the secret (bridge
+  /// A packet queued before `reconnect()` cleared the secret (bridge
   /// re-handshake window; only reachable through a held pipe reference)
   /// keeps its stale signature and is dropped by the server - an
   /// acceptable, rare loss healed by the app-level retransmission
-  /// (docs/client.md §3), so no re-signing here on purpose.
+  /// (docs/client.md section 3), so no re-signing here on purpose.
   // protected
   void drain() {
     final deferred = List.of(_pendingPackets);
@@ -283,7 +283,7 @@ abstract class BaseLink implements MagLink {
   /// state machine, "ACK!" resend on FAIL) run in the subclass
   /// overrides afterwards.
   ///
-  /// [pipe] may be null when the packet arrives before its pipe exists
+  /// `pipe` may be null when the packet arrives before its pipe exists
   /// (e.g. handshake waves) - the app distinguishes via this link.
   // protected
   void processPacket(Packet packet) {

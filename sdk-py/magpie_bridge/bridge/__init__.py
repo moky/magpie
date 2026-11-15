@@ -31,12 +31,14 @@
 from .keeper import SecretKeeper
 
 from .record import Record, PermitView
+
 from .bid_manager import BidManager
 
 from .thr_worker import Worker
 from .thr_pre import Preprocessor
-from .thr_forwarder import Forwarder
 from .thr_manager import Manager
+from .thr_forwarder import Forwarder
+
 from .server import Server
 
 __all__ = [
@@ -48,7 +50,8 @@ __all__ = [
     'BidManager',
 
     'Worker',
-    'Preprocessor', 'Forwarder', 'Manager',
+    'Preprocessor', 'Manager', 'Forwarder',
+
     'Server',
 
 ]

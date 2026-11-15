@@ -37,7 +37,7 @@
 // ignore_for_file: constant_identifier_names
 
 /// Reserved system command values.
-class Command {
+final class Command {
   Command._();
 
   /// Handshake

@@ -125,15 +125,15 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   BridgePipe? _serverPipe;
 
   /// "Allow all" flag enabled by `accept([1, 2, 3])`: data from any bid
-  /// is accepted (docs/protocol.md §6.2).
+  /// is accepted (docs/protocol.md section 6.2).
   bool _allowAll = false;
 
   /// The last "ACK!" packet, kept for the idempotent resend when the
-  /// server reports the connection unconfirmed (docs/client.md §4.3).
+  /// server reports the connection unconfirmed (docs/client.md section 4.3).
   Magpie? _lastAck;
 
   /// The time of the last "ACK!" resend: rate-limits the idempotent
-  /// resends against FAIL floods (docs/client.md §4.3).
+  /// resends against FAIL floods (docs/client.md section 4.3).
   DateTime? _lastAckResend;
 
   /// "SYN?" retries sent since the last handshake began (reset when the
@@ -145,7 +145,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   /// The payload is `{"time": ..., "enigmas": [...], "blah": ...}`,
   /// padded to at least `handshake_min_payload` bytes; the key names are
   /// announced so the server can pick one for the encrypted handshake
-  /// (docs/client.md §5.2).
+  /// (docs/client.md section 5.2).
   @override
   void connect([DateTime? now]) {
     _closed = false;  // (re-)open: re-grant the retry budget
@@ -155,7 +155,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
       'time': now.millisecondsSinceEpoch / 1000.0,
     };
     // "SYN?" carries no attachment, even when re-handshaking with a
-    // stale secret bound (docs/protocol.md §5.1)
+    // stale secret bound (docs/protocol.md section 5.1)
     sendPacket(_factory.syn(
       padPayload(request, config: config),
       source: 0,
@@ -181,7 +181,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     ));
   }
 
-  /// Whether an established session has gone silent (docs/client.md §8):
+  /// Whether an established session has gone silent (docs/client.md section 8):
   /// nothing has been received for D = `record_active_timeout` - the
   /// server record is likely gone, the manager should clean up the pipes
   /// and re-handshake, or switch to another server.
@@ -204,7 +204,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   /// Clean up the stale session and restart the handshake: the run loop
   /// calls this when [needsReconnect] is true - either the server record
   /// is likely gone (no packet received for D =
-  /// `Config.recordActiveTimeout`, docs/client.md §8), or the handshake
+  /// `Config.recordActiveTimeout`, docs/client.md section 8), or the handshake
   /// is stuck and the "SYN?" needs a re-send.
   ///
   /// The rate limit itself lives in [needsReconnect]; this only caps the
@@ -231,7 +231,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     connect(now);
   }
 
-  /// Idle-triggered heartbeat (docs/client.md §6): send a "PING" with
+  /// Idle-triggered heartbeat (docs/client.md section 6): send a "PING" with
   /// the payload `{"time": ...}`. Always sends - gate the call with
   /// [needsHeartbeat] the way [MagHub.keepAlive] does; without a bid
   /// (handshake unfinished) this is a no-op.
@@ -257,7 +257,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     ));
   }
 
-  /// Handle the "SYN!" reply (docs/client.md §5.1/§5.2): save the assigned
+  /// Handle the "SYN!" reply (docs/client.md section 5.1/section 5.2): save the assigned
   /// bid, decrypt the session secret and answer "ACK!".
   ///
   /// The "SYN!" payload is `{"secret": ..., "token": ..., "time": ...,
@@ -332,7 +332,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
 
   /// Answer "NOOP" to an unexpected "FIN!": refresh the server's
   /// NOOP-immunity window and resume the online state without a new
-  /// handshake (docs/workflow.md §3.1); this is not a heartbeat.
+  /// handshake (docs/workflow.md section 3.1); this is not a heartbeat.
   void _handleFinAck(Magpie packet) {
     final source = bid;
     if (source == 0 || !ready) {
@@ -341,7 +341,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     }
     // unexpected "FIN!" (kicked by a forged "FIN?" attack): answer
     // "NOOP" at once to refresh the immunity window and stay online
-    // (docs/workflow.md §3.1)
+    // (docs/workflow.md section 3.1)
     final now = DateTime.now();
     final request = {
       'time': now.millisecondsSinceEpoch / 1000.0,
@@ -352,7 +352,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     ));
   }
 
-  /// Handle the "FAIL" reply (docs/client.md §4.3), identified by the
+  /// Handle the "FAIL" reply (docs/client.md section 4.3), identified by the
   /// payload fields: only "time" - bid allocation failed (the upper
   /// layer decides to re-request); "src-command" only - the connection
   /// is unconfirmed, resend the last "ACK!" (idempotent, the token is
@@ -384,7 +384,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   }
 
   /// Accept data from the bids in [sources]: add bridge permits
-  /// (docs/protocol.md §6.2). The strictly ordered [1, 2, 3] clears all
+  /// (docs/protocol.md section 6.2). The strictly ordered `[1, 2, 3]` clears all
   /// permits and enables the wildcard.
   ///
   /// While re-handshaking ([bid] == 0) this is a no-op: nothing is sent
@@ -412,7 +412,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   }
 
   /// Deny data from the bids in [sources]: remove bridge permits
-  /// (docs/protocol.md §6.2). The strictly ordered [1, 2, 3] exits the
+  /// (docs/protocol.md section 6.2). The strictly ordered `[1, 2, 3]` exits the
   /// wildcard.
   ///
   /// While re-handshaking ([bid] == 0) this is a no-op: nothing is sent
@@ -457,7 +457,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   }
 
   /// The strictly ordered star marker `[1, 2, 3]`: "ACPT *" / "DENY *"
-  /// (docs/protocol.md §6.2).
+  /// (docs/protocol.md section 6.2).
   bool _isStar(List<int> sources) => sources.length == PERMIT_ALL.length
       && sources[0] == PERMIT_ALL[0]
       && sources[1] == PERMIT_ALL[1]
@@ -489,7 +489,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     }
     // verification: downlink packets must carry a valid attachment once
     // the session secret is bound, forged ones are silently dropped
-    // (docs/protocol.md §5.1); an unsigned "FAIL" is still allowed when
+    // (docs/protocol.md section 5.1); an unsigned "FAIL" is still allowed when
     // the server lost the record (restart / record purge)
     final msgKey = secret;
     if (msgKey == null) {
@@ -504,7 +504,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
       // unsigned "FAIL": sent without attachment when the server holds
       // no record for this socket (restart / record purge); it still
       // reaches the delegate - see MagpieDelegate.onPacketReceived for
-      // the app-side authenticity check (docs/protocol.md §5.1)
+      // the app-side authenticity check (docs/protocol.md section 5.1)
       return packet;
     }
     // forged: HMAC mismatch, or a required attachment is missing
@@ -526,7 +526,7 @@ class BridgeLink extends BaseLink with PayloadMixIn {
         // "connection unconfirmed": resend the last "ACK!" (idempotent);
         // peer-offline / permit-failure FAILs just flow to the delegate
         // below - unsigned ones may be forged, see
-        // MagpieDelegate.onPacketReceived (docs/protocol.md §5.1)
+        // MagpieDelegate.onPacketReceived (docs/protocol.md section 5.1)
         _handleFail(packet);
         break;
     }

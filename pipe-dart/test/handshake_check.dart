@@ -86,16 +86,17 @@ Future<void> main() async {
   var messageKey = UTF8.encode('the-session-secret-32-bytes-ok!');
   var salt = Uint8List.fromList(List.generate(16, (i) => i));
   var info = UTF8.encode('enigma-v1:bid=7');
-  var aad = UTF8.encode('magpie-v1:bid=7');
+  var aad = 'magpie-v1:time=1731648000';
   var nonce = Uint8List.fromList(List.generate(12, (i) => 50 + i));
   var aesKey = manualHkdf(ikm, salt, info);
-  var ctAndTag = aeadEncrypt(aesKey, nonce, aad, messageKey);
+  var ctAndTag = aeadEncrypt(aesKey, nonce, UTF8.encode(aad), messageKey);
   var bundle = {
     'key': 'TW9reS',
-    'algorithm': 'HKDF-SHA256+AES-256-GCM',
+    'algorithm': HKDF_SHA256_AES_256_GCM,
     'salt': Base64.encode(salt),
     'nonce': Base64.encode(nonce),
     'tag': Base64.encode(ctAndTag.sublist(ctAndTag.length - 16)),
+    'aad': Base64.encode(UTF8.encode(aad)),
   };
   var synAckBody = {
     'secret': Base64.encode(ctAndTag.sublist(0, ctAndTag.length - 16)),

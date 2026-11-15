@@ -91,15 +91,15 @@ class HkdfCipher(ABC):
 
     @abstractmethod
     def decrypt(self, ciphertext: bytes, *,
-                key: bytes, nonce: bytes, tag: bytes, aad: bytes) -> Optional[bytes]:
+                key: bytes, nonce: bytes, aad: bytes, tag: bytes) -> Optional[bytes]:
         """ Decrypt [ciphertext] + [tag] with the [key].
 
             Args:
                 ciphertext: encrypted payload without the tag.
                 key: the 32-byte AES-256 key.
                 nonce: 12-byte nonce used on encryption.
-                tag: 16-byte GCM authentication tag.
                 aad: additional authenticated data (may be empty).
+                tag: 16-byte GCM authentication tag.
 
             Returns:
                 The plaintext, or None when the tag does not verify.
@@ -133,7 +133,7 @@ class _CryptographyHkdf(HkdfCipher):
 
     # Override
     def decrypt(self, ciphertext: bytes, *,
-                key: bytes, nonce: bytes, tag: bytes, aad: bytes) -> Optional[bytes]:
+                key: bytes, nonce: bytes, aad: bytes, tag: bytes) -> Optional[bytes]:
         self._require_available()
         aes = AESGCM(key)
         try:
@@ -173,9 +173,9 @@ class HkdfSha256:
 
     @staticmethod
     def decrypt(ciphertext: bytes, *,
-                key: bytes, nonce: bytes, tag: bytes, aad: bytes) -> Optional[bytes]:
+                key: bytes, nonce: bytes, aad: bytes, tag: bytes) -> Optional[bytes]:
         """ Decrypt ciphertext + tag with the key (constant-time tag check).
 
             Returns the plaintext, or None when the tag does not verify.
         """
-        return HkdfSha256.cipher.decrypt(ciphertext, key=key, nonce=nonce, tag=tag, aad=aad)
+        return HkdfSha256.cipher.decrypt(ciphertext, key=key, nonce=nonce, aad=aad, tag=tag)

@@ -170,6 +170,8 @@ class ReliablePacket(BasePacket):
         """
         super().__init__(packet=packet)
         self.__attachment = attachment
+        assert len(attachment) == 0 or len(attachment) == ATTACHMENT_LENGTH,\
+            'attachment error: %d' % len(attachment)
 
     @property
     def attachment(self) -> bytes:

@@ -43,6 +43,10 @@ class MessagePacketFactory {
   ///
   /// [buffer] is the raw UDP datagram to validate.
   ///
+  /// When the datagram carries no attachment, the returned packet may keep
+  /// a reference to [buffer]; callers must treat it as read-only and must
+  /// not modify it afterwards.
+  ///
   /// Shared by [BridgePacketFactory] and DirectPacketFactory: performs the
   /// magic-code check, E-width range, header-length formula and per-field
   /// bounds. Returns null on any violation. The caller then applies the

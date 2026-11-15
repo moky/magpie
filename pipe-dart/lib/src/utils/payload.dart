@@ -48,7 +48,7 @@ mixin PayloadMixIn {
   }
 
   /// Pad the JSON body to at least [Config.handshakeMinPayload]
-  /// bytes with a 'blah' field (docs/client.md 5.1): the value repeats
+  /// bytes with a 'blah' field (docs/client.md section 5.1): the value repeats
   /// 'blah' separated by spaces, so the padded body may exceed the
   /// minimum by up to 4 bytes.
   // protected

@@ -44,7 +44,7 @@ void main() {
 
   var salt = Uint8List.fromList(List.generate(16, (i) => i));
   var info = Uint8List.fromList(UTF8.encode('enigma-v1:bid=7'));
-  var aad = Uint8List.fromList(UTF8.encode('magpie-v1:bid=7'));
+  var aad = Uint8List.fromList(UTF8.encode('magpie-v1:time=1731648000'));
   var nonce = Uint8List.fromList(List.generate(12, (i) => 100 + i));
   var plaintext = UTF8.encode('topsecret-token-1234567890');
 
@@ -58,10 +58,11 @@ void main() {
   // 'info' is NOT transmitted - both sides derive it from the bid
   Map<String, dynamic> bundleFor(String keyName, Uint8List tagBytes) => {
     'key': keyName,
-    'algorithm': 'HKDF-SHA256+AES-256-GCM',
+    'algorithm': HKDF_SHA256_AES_256_GCM,
     'salt': Base64.encode(salt),
     'nonce': Base64.encode(nonce),
     'tag': Base64.encode(tagBytes),
+    'aad': Base64.encode(UTF8.encode('magpie-v1:time=1731648000')),
   };
   final secretB64 = Base64.encode(ciphertext);
 

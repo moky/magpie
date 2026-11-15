@@ -140,8 +140,9 @@ signed = data.sign(secret=secret)                 # ReliablePacket: 32-byte
                                                   # attachment
 copy = bridge.copy(response=b'', packet=data)     # COPY acknowledgement
 
-# direct client-to-client packets (no bids, no attachment)
+# direct client-to-client packets (no bids; signable since v1.0.0)
 d = direct.data(payload=payload, sn=sn, index=0, count=1)
+signed_d = d.sign(secret)                         # ReliablePacket, same as bridge
 
 # parse a received packet (B-bit filtered per factory)
 magpie = bridge.parse(data=data_bytes)

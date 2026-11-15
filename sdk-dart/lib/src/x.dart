@@ -61,7 +61,7 @@ abstract interface class MacGenerator {
 /// HMAC-SHA-256 utility (facade for [MacGenerator]).
 ///
 /// Computes and verifies HMAC-SHA-256 authentication tag (32-byte / 256-bit).
-class HmacSha256 {
+final class HmacSha256 {
   HmacSha256._();
 
   /// Generate HMAC-SHA-256 MAC tag.

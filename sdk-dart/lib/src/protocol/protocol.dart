@@ -77,7 +77,7 @@ int calcType({
     ((ack & 1) << 7) | ((bid & 1) << 6) | ((cmd & 1) << 5) |
     ((dsn & 1) << 4) | (ext & 0x07);
 
-/// Header length: N = 8 + 8·B + 4·D + 2·E + 4·C.
+/// Header length: N = 8 + 8*B + 4*D + 2*E + 4*C.
 ///
 /// [bid] is the bridge flag.
 /// [cmd] is the command presence flag.

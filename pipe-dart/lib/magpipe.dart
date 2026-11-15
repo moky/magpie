@@ -1,24 +1,19 @@
-/// Magpie Bridge pipe transport.
+/// Magpie Bridge pipe transport: one shared UDP socket, many connections.
 ///
-/// Import this facade for the full surface: wire format primitives,
-/// packet classes, packet factories and the pipe layer (links,
-/// hub and enigma). See `docs/protocol.md` for the wire format.
+/// The library is organised into three layers, re-exported here:
+///   * `common` - the magpie_bridge SDK facades (wire format primitives,
+///     packet classes and packet factories);
+///   * `utils`  - [Config] timing knobs, [Enigma] / [HkdfEnc] (the
+///     encrypted handshake), [HkdfSha256] / [registerHmacSha256] and
+///     [PayloadMixIn];
+///   * `client` - [MagHub], [BridgeLink] / [DirectLink], the
+///     [MagPipe] / [BridgePipe] / [DirectPipe] endpoints and the
+///     [MagpieDelegate] observer.
+///
+/// See `docs/protocol.md` for the wire format and `docs/client.md` for
+/// the client behaviour.
 library magpipe;
 
-export 'package:magpie_bridge/protocol.dart';  // wire format primitives
-export 'package:magpie_bridge/magpie.dart';    // packet classes
-export 'package:magpie_bridge/factory.dart';   // packet factories
-
-export 'src/utils/coding.dart';                // JSONMap / UTF8 / Base64
-export 'src/utils/config.dart';                // Config
-export 'src/utils/enigma.dart';                // Enigma / HkdfEnc
-export 'src/utils/hkdf.dart';                  // HkdfCipher / HkdfSha256
-export 'src/utils/hmac.dart';                  // registerHmacSha256
-export 'src/utils/payload.dart';               // PayloadMixIn
-
-export 'src/base.dart';                        // MagPipe / MagLink / MagpieDelegate
-export 'src/link.dart';                        // BaseLink
-export 'src/hub.dart';                         // MagHub
-export 'src/pipe.dart';                        // DirectPipe / BridgePipe
-export 'src/bridge.dart';                      // BridgeLink
-export 'src/direct.dart';                      // DirectLink
+export 'common.dart';  // magpie_bridge SDK facades
+export 'utils.dart';   // config / coding / crypto helpers
+export 'client.dart';  // hub / links / pipes

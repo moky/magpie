@@ -61,11 +61,11 @@ import 'direct.dart';
 /// sender's endpoint; datagrams from unregistered endpoints are
 /// reported to the app delegate ([MagpieDelegate.onUnknownPeer]).
 class MagHub {
-  /// Create the hub on a pre-bound [socket]: the app controls the
+  /// Create the hub on a pre-bound `socket`: the app controls the
   /// binding (e.g. a fixed port).
   ///
   /// [enigma] feeds the encrypted handshake and is shared by every
-  /// bridge link of this hub (docs/client.md §5.2) - build and load it
+  /// bridge link of this hub (docs/client.md section 5.2) - build and load it
   /// before creating the hub.
   MagHub(this._socket, {
     required Enigma enigma,
@@ -205,7 +205,7 @@ class MagHub {
   }
 
   /// The run loop: scan all links on schedule, calling what each link
-  /// needs (docs/client.md §6, §8):
+  /// needs (docs/client.md section 6, section 8):
   ///   * bridge link - [BridgeLink.needsReconnect] when the server record
   ///     is likely gone or the handshake is stuck (re-handshake), else
   ///     [BridgeLink.heartbeat] when idle;

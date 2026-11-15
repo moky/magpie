@@ -6,7 +6,7 @@
 #
 from setuptools import setup, find_packages
 
-__version__ = '0.3.2'
+__version__ = '1.0.0'
 __author__ = 'Albert Moky'
 __contact__ = 'albert.moky@gmail.com'
 

@@ -44,11 +44,11 @@ import 'protocol/protocol.dart';
 /// It mixes in [HumanReadablePacket], so printing a packet renders a
 /// one-line human-readable dump.
 ///
-/// The header length obeys the formula N = 8 + 8·B + 4·D + 2·E + 4·C.
+/// The header length obeys the formula N = 8 + 8*B + 4*D + 2*E + 4*C.
 class MessagePacket with HumanReadablePacket implements Packet {
   /// Create a packet from already computed header fields.
   ///
-  /// [buffer] is the cached wire bytes when the packet came from parsing,
+  /// `buffer` is the cached wire bytes when the packet came from parsing,
   /// or `null` for a freshly built packet (serialised lazily by [pack]).
   /// [ack] is the reply flag (A): 1 = answers the peer's request.
   /// [bid] is the bridge flag (B): 1 = carries target/source bids.
@@ -92,6 +92,7 @@ class MessagePacket with HumanReadablePacket implements Packet {
         ' header=$headerLength, payload=$payloadLength byte(s).'
     );
     assert(0 <= index && index < count, 'range error: index=$index, count=$count.');
+    assert(count == 1 || sn > 0, 'fragmented packet requires sn: count=$count, sn=$sn');
   }
 
   /// Cached wire bytes (header + payload, no attachment).
@@ -162,6 +163,8 @@ class MessagePacket with HumanReadablePacket implements Packet {
   /// Serialise to the wire bytes (header + payload, no attachment).
   ///
   /// The result is cached, so repeated calls are O(1) after the first.
+  /// The returned buffer is the packet's internal cache: callers must treat
+  /// it as read-only and must not modify it.
   @override
   Uint8List pack() {
     var data = _buffer;
@@ -243,7 +246,7 @@ class MessagePacket with HumanReadablePacket implements Packet {
 }
 
 
-extension _BigEndianIntegerWritter on BytesBuilder {
+extension _BigEndianIntegerWriter on BytesBuilder {
 
   /// big-endian uint32
   void addUint32(int v) {

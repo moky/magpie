@@ -47,7 +47,7 @@ format and `docs/client.md` for the client behaviour.
 
 ```yaml
 dependencies:
-  magpipe: ^0.3.7
+  magpipe: ^1.0.0
 ```
 
 Or, from the command line:

@@ -23,7 +23,7 @@ peer-to-peer **direct**), and an optional HMAC-SHA256 integrity tag.
 
 - **Small wire format** — fixed 8-byte prefix `magic(4) | type(1) | headerLen(1) | payloadLen(2)` plus optional `target/source/sn/index/count/command` fields, packed in a fixed order (big-endian).
 - **Two packet kinds** — `BridgePacket` (B=1, exchanged with a relay server, carries target/source bids) and `DirectPacket` (B=0, peer-to-peer, no bids).
-- **Reliability layer** — `ReliablePacket` appends a 32-byte HMAC-SHA256 tag; `sign()` / `verify()` are constant-time and re-signing is a single call.
+- **Reliability layer** — `ReliablePacket` appends a 32-byte HMAC-SHA256 tag; `verify()` uses a constant-time comparison and re-signing is a single call. Both bridge and direct packets can be signed (direct attachment since v1.0.0).
 - **Strict validation** — the factories check magic code, header-length formula, flag combinations, fragment ranges and the attachment tail on every received datagram; invalid ones return `null`.
 - **Pluggable MAC** — no third-party runtime dependencies; the MAC implementation is injected through `MacGenerator`.
 - **No codegen, no async** — plain Dart, synchronous, read-only packet objects.
@@ -32,7 +32,7 @@ peer-to-peer **direct**), and an optional HMAC-SHA256 integrity tag.
 
 ```yaml
 dependencies:
-  magpie_bridge: ^0.3.0
+  magpie_bridge: ^1.0.0
 ```
 
 ```dart
@@ -50,7 +50,7 @@ import 'dart:typed_data';
 final bridge = BridgePacketFactory();
 
 // 1st handshake: ask the server for a bridge id (0 = let the server assign)
-final syn = bridge.syn(utf8.encode('{"time":123.45}'), source: 12345);
+final syn = bridge.syn(Uint8List.fromList(utf8.encode('{"time":123.45}')), source: 12345);
 final wire = syn.pack();   // header + payload, no attachment
 
 // Parse a received datagram. Returns null when the datagram is invalid
@@ -97,6 +97,12 @@ final packet = direct.parse(data.pack());
 // packet is a DirectPacket (B=0, no bids)
 ```
 
+Since v1.0.0 a direct packet can be signed as well: `DirectPacket` inherits
+`sign()` from `BasePacket`, and the parser accepts the 32-byte attachment
+tail (returning a `ReliablePacket`). Direct links hold no secret by
+default and the protocol does not require an attachment, so the app
+decides whether it needs one.
+
 ### Signing (HMAC-SHA256)
 
 Signing is opt-in. Because the SDK deliberately has **no third-party
@@ -111,7 +117,7 @@ calling `sign()`:
 HmacSha256.generator = MyHmacSha256();   // your implementation
 
 // 2. Sign a packet: returns a ReliablePacket (header + payload + 32-byte tag)
-final ping = bridge.ping(Uint8List.fromList('{}'.codeUnits), source: 9);
+final ping = bridge.ping(Uint8List.fromList(utf8.encode('{}')), source: 9);
 final secret = Uint8List.fromList(List.filled(32, 7));
 final signed = ping.sign(secret);
 final wire = signed.pack();   // wire = header + payload + tag(32)
@@ -177,7 +183,7 @@ import 'package:magpie_bridge/magpie_bridge.dart';
 ## Examples and tests
 
 ```sh
-dart run example/quick_check.dart   # round-trip sanity checks
+dart run example/main.dart          # round-trip sanity checks
 dart test                          # unit tests
 ```
 

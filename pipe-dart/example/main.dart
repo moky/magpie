@@ -3,10 +3,11 @@
 // Start the relay server (see the server project) on 127.0.0.1:9527,
 // then run:
 //
-//   dart run example/magpipe_example.dart
+//   dart run example/main.dart
 //
 // The flow follows docs/client.md: hub -> bridge handshake -> permits
-// -> data exchange. The peer's bid is announced out-of-band here.
+// -> data exchange. The peer's bid is announced out-of-band here; the
+// direct mode (B=0) connects to the peer's endpoint without the relay.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,6 +31,8 @@ class PacketPrinter implements MagpieDelegate {
   void onPacketFailed(Magpie packet, MagPipe? pipe, MagLink link) {}
   @override
   void onUnknownPeer(Uint8List data, SocketAddress remote) {
+    // most likely a peer's direct-connect "SYN?": the app decides
+    // whether to dial (hub.connect(remote)) or ignore
     print('<< ${data.length}B from unknown peer $remote');
   }
 }
@@ -39,9 +42,17 @@ Future<void> main() async {
   const peer = 42;  // the peer's bid, announced out-of-band
 
   // 1. the hub binds one shared UDP socket for every connection; the
-  //    delegate observes every packet received through the links
+  //    delegate observes every packet received through the links.
+  //    The demo server (sdk-py) registers the same demo secret 'TW9reS'
+  //    out of the box; for production, load your shared app secrets
+  //    from a file instead. An empty Enigma = plain handshake mode,
+  //    accepted only by a server with encrypted mode OFF.
+  final enigma = Enigma();
+  enigma.updateSecrets({
+    'TW9reS': base64Decode('TW9reSBsb3ZlcyBNYXkgTGVlIGZvcmV2ZXIh'),
+  });
   final hub = await MagHub.create(
-      enigma: Enigma(), config: Config(), delegate: PacketPrinter());
+      enigma: enigma, config: Config(), delegate: PacketPrinter());
 
   // 2. connect to the relay server (B=1): the three-way handshake runs
   //    in the background until the link is [ready]
@@ -63,9 +74,17 @@ Future<void> main() async {
 
   // 4. send a message to the peer (sn increments per message)
   var sn = 0;
-  var payload = Uint8List.fromList(utf8.encode('hello magpie'));
-  var ok = hub.getBridgePipe(server, peer)?.sendData(payload, sn: ++sn) ?? false;
+  final payload = Uint8List.fromList(utf8.encode('hello magpie'));
+  final ok = hub.getBridgePipe(server, peer)?.sendData(payload, sn: ++sn) ?? false;
   print(ok ? '>> hello magpie' : '>> send failed');
+
+  // 5. direct connection to a peer (B=0, stateless handshake): the
+  //    peer's socket address comes from out-of-band too (e.g. the
+  //    'observedAddress' carried by the bridge handshake)
+  final peerAddr = (host: InternetAddress.loopbackIPv4, port: 9528);
+  final directPipe = hub.getDirectPipe(peerAddr);
+  final directOk = directPipe?.sendData(payload, sn: ++sn) ?? false;
+  print(directOk ? '>> direct hello' : '>> direct send failed');
 
   // ... keep the process alive to receive the peer's replies
   for (var i = 0; i < 5; i++) {
@@ -73,5 +92,8 @@ Future<void> main() async {
     await Future.delayed(const Duration(seconds: 1));
   }
   hub.disconnect(server);
+  hub.disconnect(peerAddr);
+
+  // done: disconnects every link and closes the shared socket
   hub.close();
 }

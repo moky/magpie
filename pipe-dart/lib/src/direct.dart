@@ -121,7 +121,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   int _connectAttempts = 0;
 
   /// Initiator side: send a "SYN?" to start the three-way handshake
-  /// (docs/workflow.md §2.3). Both sides may call [connect] - the
+  /// (docs/workflow.md section 2.3). Both sides may call [connect] - the
   /// simultaneous open converges.
   @override
   void connect([DateTime? now]) {
@@ -139,7 +139,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   }
 
   /// Send a "FIN?" wave to the peer: close the direct connection
-  /// (docs/workflow.md §3).
+  /// (docs/workflow.md section 3).
   @override
   void disconnect([DateTime? now]) {
     _ready = false;
@@ -154,7 +154,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   }
 
   /// Re-send the "SYN?" while the handshake is unfinished (docs/workflow.md
-  /// §2.3): the run loop calls this instead of [heartbeat] while
+  /// section 2.3): the run loop calls this instead of [heartbeat] while
   /// [needsReconnect] is true (UDP may lose the first datagram).
   ///
   /// The rate limit itself lives in [needsReconnect]; this only caps the
@@ -176,7 +176,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   @override
   bool isSessionStale([DateTime? now]) => false;
 
-  /// Idle-triggered heartbeat (docs/client.md §6): send a "PING" with
+  /// Idle-triggered heartbeat (docs/client.md section 6): send a "PING" with
   /// the payload `{"time": ...}`. Always sends - gate the call with
   /// [needsHeartbeat] the way [MagHub.keepAlive] does.
   ///
@@ -194,7 +194,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
   }
 
   /// Respond to the peer's "SYN?": reply "SYN!" (responder side of the
-  /// three-way handshake, docs/workflow.md §2.3) with the peer's
+  /// three-way handshake, docs/workflow.md section 2.3) with the peer's
   /// observed address in the "UDP" field (`ip:port` for IPv4,
   /// `[ip]:port` for IPv6, same format as the bridge server).
   void _handleSyn(Magpie packet) {
@@ -273,7 +273,7 @@ class DirectLink extends BaseLink with PayloadMixIn {
     } else if (packet.bid != 0) {
       return null;  // forged source: not for this connection
     }
-    // direct packets carry no attachment (docs/protocol.md §4)
+    // direct packets carry no attachment (docs/protocol.md section 4)
     return packet;
   }
 

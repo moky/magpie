@@ -39,14 +39,14 @@ import 'x.dart';
 /// [BasePacket] wraps an inner [Packet] (usually a [MessagePacket]) and
 /// forwards every field and [pack] to it, so [BridgePacket],
 /// [DirectPacket] and [ReliablePacket] stay thin wrappers around the same
-/// validated payload. It also carries the [sign] capability: signing is
+/// validated payload. It also carries the `sign()` capability: signing is
 /// computed over the bare header + payload of the inner packet, so calling
-/// [sign] on an already-signed [ReliablePacket] simply re-signs it.
+/// `sign()` on an already-signed [ReliablePacket] simply re-signs it.
 ///
 /// It mixes in [HumanReadablePacket], so printing a packet renders a
 /// one-line human-readable dump.
 class BasePacket with HumanReadablePacket implements Packet {
-  /// Wrap [packet] as the delegation target.
+  /// Wrap `packet` as the delegation target.
   BasePacket(this._packet);
 
   /// The inner packet whose fields and wire bytes are exposed.
@@ -97,14 +97,19 @@ class BasePacket with HumanReadablePacket implements Packet {
   ///
   /// [secret] is the HMAC key.
   ///
-  /// Note: DirectPacket inherits this as well; signing a direct packet is a
-  /// reserved capability (the app decides whether it needs one).
+  /// Note: DirectPacket inherits this as well; signing a direct packet is
+  /// optional - the protocol does not require it (the app decides).
   ///
   /// Returns a [ReliablePacket] carrying the computed attachment.
   ReliablePacket sign(Uint8List secret) {
     // pack() yields header + payload only; the attachment stays separate.
     final base = _packet.pack();
     final tag = HmacSha256.generate(secret: secret, message: base);
+    // The attachment is part of the datagram: header + payload + tag <= MSS.
+    assert(headerLength + payloadLength == base.length, 'packet size error: '
+        '$headerLength + $payloadLength != ${base.length}');
+    assert(base.length + tag.length <= MSS, 'packet size error: '
+        '${base.length} + ${tag.length} > $MSS');
     return ReliablePacket(_packet, tag);
   }
 
@@ -119,11 +124,14 @@ class BasePacket with HumanReadablePacket implements Packet {
 /// payload of the inner packet, which makes re-signing (secret rotation)
 /// a plain `packet.sign(newSecret)` call that replaces the attachment.
 class ReliablePacket extends BasePacket {
-  /// Wrap [packet] with an already computed [attachment] (32 bytes).
+  /// Wrap `packet` with an already computed [attachment] (32 bytes).
   ///
-  /// [packet] is the inner packet to wrap.
+  /// `packet` is the inner packet to wrap.
   /// [attachment] is the 32-byte HMAC-SHA256 digest.
-  ReliablePacket(super._packet, this.attachment);
+  ReliablePacket(super._packet, this.attachment) {
+    assert(attachment.isEmpty
+        || attachment.length == ATTACHMENT_LENGTH, 'attachment error: ${attachment.length}');
+  }
 
   /// The 32-byte HMAC-SHA256 digest.
   final Uint8List attachment;

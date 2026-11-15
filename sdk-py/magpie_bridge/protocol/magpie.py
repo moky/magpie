@@ -31,6 +31,27 @@
 from abc import ABC, abstractmethod
 
 
+r"""
+     0                   1                   2                   3
+     0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |      'M'      |      'P'      |     '\0'      |     '\1'      |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |      type     | header length |        payload length         |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                        target bridge id                       |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                        source bridge id                       |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                       data serial number                      |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |           data index          |           data count          |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                            command                            |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+"""
+
+
 class Magpie(ABC):
     """ Core message interface: every packet on the wire is a Magpie.
 
@@ -99,6 +120,16 @@ class Magpie(ABC):
         raise NotImplementedError(
             f'Not implemented: {type(self).__module__}.{type(self).__name__}.pack()'
         )
+
+
+r"""
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+    | A | B | C | D |   |           |
+    | C | I | M | S |   |  EXT LEN  |
+    | K | D | D | N |   |           |
+    +---+---+---+---+---+---+---+---+
+"""
 
 
 class Packet(Magpie, ABC):
@@ -177,7 +208,8 @@ class Packet(Magpie, ABC):
     # Override
     def __str__(self) -> str:
         """ One-line dump, e.g.
-                ReliablePacket{BID,CMD,EXT=0; target=0, source=123, command=0x50494e47, header=20B, payload=1B, packet=53B}
+                ReliablePacket{BID,CMD,EXT=0; target=0, source=123, command=0x50494e47,
+                 header=20B, payload=1B, packet=53B}
 
             The flags block stays compact and is closed by a semicolon; each
             optional field is separated by a comma and a space.

@@ -139,7 +139,7 @@ mixin HumanReadablePacket implements Packet {
 
   /// Total size of the bare packet in bytes: header plus payload.
   ///
-  /// Subclasses may refine it — e.g. `ReliablePacket` counts the
+  /// Subclasses may refine it - e.g. `ReliablePacket` counts the
   /// 32-byte attachment as well.
   int get length => headerLength + payloadLength;
 

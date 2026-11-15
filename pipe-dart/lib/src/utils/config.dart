@@ -28,7 +28,6 @@
  * SOFTWARE.
  * ==============================================================================
  */
-
 import 'dart:io';
 
 /// Configuration for the Magpie Bridge pipe transport.
@@ -60,21 +59,21 @@ class Config {
     return value is num ? value.toDouble() : defaultValue;
   }
 
-  /// The minimum "SYN?" / "ACK!" payload size (docs/client.md 5.1):
+  /// The minimum "SYN?" / "ACK!" payload size (docs/client.md section 5.1):
   /// shorter handshake payloads are dropped by the server.
   int get handshakeMinPayload => getInt('handshake_min_payload', 512);
 
-  /// The idle threshold H in seconds (docs/client.md §6): send a
+  /// The idle threshold H in seconds (docs/client.md section 6): send a
   /// heartbeat only when neither direction has seen traffic for longer
   /// than this; LANs without NAT may raise it to 60 seconds.
   double get heartbeatInterval => getDouble('heartbeat_interval', 10.0);
 
-  /// The handshake retry interval in seconds (docs/workflow.md §2.3):
+  /// The handshake retry interval in seconds (docs/workflow.md section 2.3):
   /// while the handshake is unfinished, re-send the "SYN?" at most once
   /// per this; must be shorter than [heartbeatInterval].
   double get handshakeInterval => getDouble('handshake_interval', 3.0);
 
-  /// Max "SYN?" retries before giving up (docs/workflow.md §2.3): the
+  /// Max "SYN?" retries before giving up (docs/workflow.md section 2.3): the
   /// link goes quiet afterwards and stays not-ready; the app decides
   /// whether to drop it.
   int get handshakeRetryLimit => getInt('handshake_retry_limit', 5);
@@ -84,7 +83,7 @@ class Config {
   /// (sendPacket returns false) when the queue is full.
   int get maxPendingPackets => getInt('max_pending_packets', 256);
 
-  /// The record active timeout D in seconds (docs/client.md §6, §8):
+  /// The record active timeout D in seconds (docs/client.md section 6, section 8):
   /// when no packet has been received for longer than this, the server
   /// record is likely gone - clean up the pipes and re-handshake;
   /// synchronized with the server's active timeout (60 seconds).

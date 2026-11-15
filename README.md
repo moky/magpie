@@ -64,7 +64,7 @@ python3 -m magpie_bridge.bridge.run
 ```bash
 cd sdk-dart
 dart pub get
-dart run example/quick_check.dart    # 编解码 round-trip 自检
+dart run example/main.dart           # 编解码 round-trip 自检
 dart test                            # 单元测试
 ```
 

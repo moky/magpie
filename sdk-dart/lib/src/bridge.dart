@@ -67,7 +67,7 @@ class BridgePacket extends BasePacket {
   /// [index] is the fragment offset within the transfer.
   /// [count] is the total number of fragments.
   /// [command] is the reserved command value (0 for plain DATA).
-  /// [payload] is the payload bytes (`null` means empty).
+  /// [payload] is the payload bytes.
   factory BridgePacket.create({
     required int ack,
     required int target,

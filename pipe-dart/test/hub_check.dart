@@ -87,11 +87,11 @@ Future<void> main() async {
   check(bridgePipe != null, '5a: getBridgePipe auto-accepts the peer');
 
   // 5b. a pre-ready direct pipe queues sends until the handshake
-  // completes (docs/workflow.md §2.3)
+  // completes (docs/workflow.md section 2.3)
   check(!direct.getPipe(0)!.sendData(Uint8List.fromList([1]), sn: 1),
       '5b: not ready -> false');
 
-  // 5c. the fake peer completes the handshake: sends its own "SYN?" —
+  // 5c. the fake peer completes the handshake: sends its own "SYN?" -
   // the hub replies "SYN!" and, on the peer's "ACK!", turns ready and
   // flushes the deferred packet
   peer.send(DirectPacketFactory().syn(Uint8List.fromList([1, 2, 3])).pack(), socket.address, socket.port);

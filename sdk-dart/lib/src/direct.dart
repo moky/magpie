@@ -36,7 +36,9 @@ import 'packet.dart';
 import 'reliable.dart';
 
 /// DirectPacket (B=0): peer-to-peer packets without relay. No target/source
-/// bids and no attachment (data integrity is the app's responsibility).
+/// bids are carried. The protocol does not require an attachment; an app may
+/// append an optional 32-byte HMAC-SHA256 tail when it needs integrity
+/// checking (the parser exposes it as a [ReliablePacket]).
 ///
 /// Instruction factories live on [DirectPacketFactory]; this class only
 /// exposes the parse-facing constructor and the `create` constructor.
@@ -63,7 +65,7 @@ class DirectPacket extends BasePacket {
   /// [index] is the fragment offset within the transfer.
   /// [count] is the total number of fragments.
   /// [command] is the reserved command value (0 for plain DATA).
-  /// [payload] is the payload bytes (`null` means empty).
+  /// [payload] is the payload bytes.
   factory DirectPacket.create({
     required int ack,
     required int sn,

@@ -57,8 +57,8 @@ abstract interface class HkdfCipher {
   Uint8List? decrypt(Uint8List ciphertext, {
     required Uint8List key,
     required Uint8List nonce,
-    required Uint8List tag,
     required Uint8List aad,
+    required Uint8List tag,
   });
 }
 
@@ -94,9 +94,9 @@ class HkdfSha256 {
   static Uint8List? decrypt(Uint8List ciphertext, {
     required Uint8List key,
     required Uint8List nonce,
-    required Uint8List tag,
     required Uint8List aad,
-  }) => cipher.decrypt(ciphertext, key: key, nonce: nonce, tag: tag, aad: aad);
+    required Uint8List tag,
+  }) => cipher.decrypt(ciphertext, key: key, nonce: nonce, aad: aad, tag: tag);
 }
 
 /// pointycastle-backed default implementation
@@ -134,8 +134,8 @@ class _PointycastleHkdf implements HkdfCipher {
   Uint8List? decrypt(Uint8List ciphertext, {
     required Uint8List key,
     required Uint8List nonce,
-    required Uint8List tag,
     required Uint8List aad,
+    required Uint8List tag,
   }) {
     final gcm = GCMBlockCipher(AESEngine());
     final input = Uint8List(ciphertext.length + tag.length);

@@ -35,6 +35,7 @@ from .coding import hex_encode, hex_decode
 from .coding import base64_encode, base64_decode
 from .coding import json_encode, json_decode
 from .coding import parse_json
+
 from .coding import socket_identity_hash
 from .coding import generate_token, verify_token
 
@@ -56,6 +57,7 @@ __all__ = [
     'base64_encode', 'base64_decode',
     'json_encode', 'json_decode',
     'parse_json',
+
     'socket_identity_hash',
     'generate_token', 'verify_token',
 

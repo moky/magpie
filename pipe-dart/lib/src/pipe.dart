@@ -81,11 +81,11 @@ class DirectPipe with PayloadMixIn implements MagPipe {
   @override
   void processPacket(Packet packet) {
     if (packet.cmd == 1 && packet.command == Command.PING) {
-      // heartbeat from the peer: answer "PONG" (docs/client.md §6)
+      // heartbeat from the peer: answer "PONG" (docs/client.md section 6)
       _replyPong(packet);
     } else if (packet.ack == 0 && packet.dsn == 1) {
       // data packet from the peer (A=0, D=1): answer "COPY" with sn/index
-      // paired (docs/client.md §4.2, §9)
+      // paired (docs/client.md section 4.2, section 9)
       _replyCopy(packet);
     }
   }
@@ -166,11 +166,11 @@ class BridgePipe with PayloadMixIn implements MagPipe {
   @override
   void processPacket(Packet packet) {
     if (packet.cmd == 1 && packet.command == Command.PING) {
-      // heartbeat from the peer: answer "PONG" (docs/client.md §6)
+      // heartbeat from the peer: answer "PONG" (docs/client.md section 6)
       _replyPong(packet);
     } else if (packet.ack == 0 && packet.dsn == 1) {
       // data packet forwarded from a peer (A=0, D=1): answer "COPY" with
-      // sn/index paired (docs/client.md §4.2, §9)
+      // sn/index paired (docs/client.md section 4.2, section 9)
       _replyCopy(packet);
     }
   }

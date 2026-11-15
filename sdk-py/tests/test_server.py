@@ -72,7 +72,7 @@ def run():
     data, _ = c.recvfrom(4096)
     fa = factory.parse(data=data)
     assert fa.command == Command.FIN_ACK
-    # black-box check: after "FIN!" the record is offline — a properly
+    # black-box check: after "FIN!" the record is offline - a properly
     # signed PING must be silently dropped (no PONG reply)
     ping = factory.ping(json.dumps({'time': time.time()}).encode(), source=bid)
     ping = ping.sign(secret=secret)

@@ -38,16 +38,16 @@ import 'utils/config.dart';
 ///
 /// The application inherits this class and overrides [MagPipe.processPacket]
 /// to implement its own receiving logic (dedup by sn, fragment reassembly
-/// and delivery of the payload, docs/client.md §4.2).
+/// and delivery of the payload, docs/client.md section 4.2).
 abstract interface class MagPipe {
 
   /// Handle one packet forwarded by the link: the default
   /// implementations answer "PONG" to heartbeats (echoing the payload
-  /// with 'time' refreshed, docs/client.md §6) and "COPY" to data
-  /// packets (sn/index paired, docs/client.md §4.2, §9).
+  /// with 'time' refreshed, docs/client.md section 6) and "COPY" to data
+  /// packets (sn/index paired, docs/client.md section 4.2, section 9).
   ///
   /// The replies are stateless on purpose: duplicates are answered
-  /// "COPY" too (docs/client.md §2) - dedup is the app's job in
+  /// "COPY" too (docs/client.md section 2) - dedup is the app's job in
   /// [MagpieDelegate.onPacketReceived] - and no state checks are
   /// needed: the link consults the pipe only while the session is
   /// consistent (`reconnect` clears the pipes, the handshake gates
@@ -83,8 +83,8 @@ abstract interface class MagLink {
   SocketAddress get remoteAddress;
 
   /// The local address as observed by the peer, carried in the "UDP"
-  /// field of the "SYN!" payload (bridge: docs/client.md §5.1,
-  /// direct: docs/workflow.md §2.3); null until the handshake
+  /// field of the "SYN!" payload (bridge: docs/client.md section 5.1,
+  /// direct: docs/workflow.md section 2.3); null until the handshake
   /// delivers it.
   String? get observedAddress;
 
@@ -111,7 +111,7 @@ abstract interface class MagLink {
   /// Pack and send the datagram to the remote endpoint, refreshing
   /// the last-send time for the heartbeat idle check. Data commands
   /// sent while the handshake is still in progress are deferred to
-  /// [_pendingPackets] (bounded by [Config.maxPendingPackets]).
+  /// `_pendingPackets` (bounded by [Config.maxPendingPackets]).
   bool sendPacket(Magpie packet, {
     bool encryptedMode = true,
   });
@@ -128,7 +128,7 @@ abstract interface class MagLink {
 }
 
 /// The app layer's observer: receives every packet received through
-/// the link (docs/client.md §4.2).
+/// the link (docs/client.md section 4.2).
 ///
 /// The delegate observes each packet BEFORE the link handles it: the
 /// handshake state machine and the pipe's PONG/COPY auto-replies run
@@ -145,7 +145,7 @@ abstract interface class MagpieDelegate {
 
   /// Handle one packet received through the link.
   ///
-  /// Note for "FAIL" handling (docs/protocol.md §5.1): once the session
+  /// Note for "FAIL" handling (docs/protocol.md section 5.1): once the session
   /// secret is bound, the link's `parsePacket` already verifies every
   /// signed packet before it reaches this callback, so
   /// `packet is ReliablePacket` is a valid authenticity check; an

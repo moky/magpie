@@ -33,7 +33,7 @@ void main() {
   check(foobar != null && UTF8.decode(foobar) == 'foobar', '4: python-encoded input decodes');
 
   // 5. UTF8 regression
-  check(UTF8.decode(UTF8.encode('中文abc')) == '中文abc', '5: utf8 roundtrip');
+  check(UTF8.decode(UTF8.encode('\u4e2d\u6587abc')) == '\u4e2d\u6587abc', '5: utf8 roundtrip');
   check(UTF8.decode([0xFF]) == null, '5: utf8 invalid -> null');
 
   // 6. JSONMap regression

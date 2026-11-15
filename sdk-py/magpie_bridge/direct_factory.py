@@ -199,8 +199,11 @@ class DirectPacketFactory(MessagePacketFactory):
     def parse(self, data: bytes) -> Optional[Packet]:
         """ Validate and parse a received direct datagram.
 
-            Direct packets never carry an attachment: the whole buffer must
-            equal header + payload, and B must be 0.
+            Direct packets carry no attachment on the wire, so B must be 0
+            and the tail must be 0 or 32 bytes: a 32-byte tail is kept as
+            the attachment but never verified here - the app decides
+            (direct links hold no secret); any other tail is rejected as
+            malformed.
 
             Args:
                 data: raw UDP datagram to parse.
