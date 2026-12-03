@@ -280,8 +280,7 @@ abstract class BaseLink implements MagLink {
 
   /// Dispatch a received packet: the app delegate observes it first,
   /// then the pipe answers PONG/COPY; the command handlers (handshake
-  /// state machine, "ACK!" resend on FAIL) run in the subclass
-  /// overrides afterwards.
+  /// state machine) run in the subclass overrides afterwards.
   ///
   /// `pipe` may be null when the packet arrives before its pipe exists
   /// (e.g. handshake waves) - the app distinguishes via this link.

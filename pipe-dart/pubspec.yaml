@@ -1,6 +1,6 @@
 name: magpipe
 description: Magpie Client - Messaging Protocol on UDP.
-version: 1.0.0
+version: 1.1.0
 homepage: https://github.com/moky/magpie
 repository: https://github.com/moky/magpie
 issue_tracker: https://github.com/moky/magpie/issues

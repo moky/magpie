@@ -47,10 +47,11 @@ import 'pipe.dart';
 /// The default implementations build plain pipes; applications with
 /// special needs extend this class and override `createXxx`.
 class DirectFactory extends DirectPacketFactory {
-  DirectFactory(this._enigma, this._config);
+  DirectFactory(this.enigma, this.config);
 
-  final Enigma _enigma;
-  final Config _config;
+  // protected
+  final Enigma enigma;
+  final Config config;
 
   /// Build a pipe bound to the given connection.
   DirectPipe createPipe(MagLink conn) => DirectPipe(conn);
@@ -60,8 +61,8 @@ class DirectFactory extends DirectPacketFactory {
   DirectLink createLink(RawDatagramSocket socket, SocketAddress remote,{
     required MagpieDelegate delegate
   }) => DirectLink(this, socket, remote,
-    enigma: _enigma,
-    config: _config,
+    enigma: enigma,
+    config: config,
     delegate: delegate,
   );
 
@@ -160,14 +161,20 @@ class DirectLink extends BaseLink with PayloadMixIn {
   /// The rate limit itself lives in [needsReconnect]; this only caps the
   /// attempt count at [Config.handshakeRetryLimit] - past it the link
   /// goes quiet and the app decides whether to drop it.
-  void reconnect([DateTime? now]) {
+  ///
+  /// Returns true when the handshake retry goes out; false when the
+  /// retry budget is exhausted - nothing is sent, the link keeps its
+  /// previous state (still "ready" if it was) and the caller should
+  /// drop and re-dial the link instead.
+  bool reconnect([DateTime? now]) {
     if (_connectAttempts >= config.handshakeRetryLimit) {
       // give up: keep quiet, the upper layer decides
-      return;
+      return false;
     }
     // count this dial before sending
     _connectAttempts += 1;
     connect(now);
+    return true;
   }
 
   /// A direct link holds no server record that could go stale: once

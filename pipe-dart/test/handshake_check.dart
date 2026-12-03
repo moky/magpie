@@ -95,8 +95,8 @@ Future<void> main() async {
     'algorithm': HKDF_SHA256_AES_256_GCM,
     'salt': Base64.encode(salt),
     'nonce': Base64.encode(nonce),
-    'tag': Base64.encode(ctAndTag.sublist(ctAndTag.length - 16)),
     'aad': Base64.encode(UTF8.encode(aad)),
+    'tag': Base64.encode(ctAndTag.sublist(ctAndTag.length - 16)),
   };
   var synAckBody = {
     'secret': Base64.encode(ctAndTag.sublist(0, ctAndTag.length - 16)),

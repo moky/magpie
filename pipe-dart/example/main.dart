@@ -8,6 +8,9 @@
 // The flow follows docs/client.md: hub -> bridge handshake -> permits
 // -> data exchange. The peer's bid is announced out-of-band here; the
 // direct mode (B=0) connects to the peer's endpoint without the relay.
+//
+// DemoBridgeLink shows the application-level FAIL policy: restart the
+// demo server mid-run and watch the link recover.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -37,6 +40,77 @@ class PacketPrinter implements MagpieDelegate {
   }
 }
 
+/// The app's FAIL policy: the "connection unconfirmed" FAIL (unsigned,
+/// payload holding only 'src-command') says the server lost my record -
+/// re-send my own "ACK!" while it may still heal (idempotent, 1/s), and
+/// re-handshake when the resends stop working (docs/client.md §4.3).
+/// Restart the demo server mid-run to watch it in action.
+class DemoBridgeLink extends BridgeLink {
+  Magpie? _lastAck;
+  DateTime? _lastResend;
+  int _ackFails = 0;
+
+  DemoBridgeLink(super._factory, super.socket, super.remoteAddress,
+      {required super.enigma, required super.config,
+       required super.delegate});
+
+  /// the "ACK!" is my proof of registration: keep the exact bytes
+  @override
+  bool sendPacket(Magpie packet, {bool encryptedMode = true}) {
+    if (packet.command == Command.ACK) {
+      _lastAck = packet;
+    }
+    return super.sendPacket(packet, encryptedMode: encryptedMode);
+  }
+
+  @override
+  void processPacket(Packet packet) {
+    super.processPacket(packet);
+    if (packet.command == Command.PONG) {
+      _ackFails = 0;  // positively confirmed: full budget back
+    } else if (packet.command == Command.FAIL) {
+      _handleFail(packet);
+    }
+  }
+
+  void _handleFail(Magpie packet) {
+    final info = decodePayload(packet.payload);
+    if (info['src-command'] == null ||
+        info['src-target'] != null || info['sources'] != null) {
+      return;  // not a "connection unconfirmed" FAIL
+    }
+    _ackFails += 1;
+    final now = DateTime.now();
+    final last = _lastResend;
+    if (last != null && now.difference(last) < const Duration(seconds: 1)) {
+      return;
+    }
+    _lastResend = now;
+    final ack = _lastAck;
+    if (_ackFails < 3 && ack != null) {
+      print('<< connection unconfirmed - re-sending my "ACK!" (#$_ackFails)');
+      sendPacket(ack, encryptedMode: false);
+    } else {
+      print('<< unconfirmed x$_ackFails - re-handshaking');
+      reconnect(now);
+      _ackFails = 0;
+    }
+  }
+}
+
+class DemoBridgeFactory extends BridgeFactory {
+  DemoBridgeFactory(super.enigma, super.config);
+
+  @override
+  BridgeLink createLink(RawDatagramSocket socket, SocketAddress remote,{
+    required MagpieDelegate delegate
+  }) => DemoBridgeLink(this, socket, remote,
+    enigma: enigma,
+    config: config,
+    delegate: delegate,
+  );
+}
+
 Future<void> main() async {
   final server = (host: InternetAddress.loopbackIPv4, port: 9527);
   const peer = 42;  // the peer's bid, announced out-of-band
@@ -51,8 +125,13 @@ Future<void> main() async {
   enigma.updateSecrets({
     'TW9reS': base64Decode('TW9reSBsb3ZlcyBNYXkgTGVlIGZvcmV2ZXIh'),
   });
-  final hub = await MagHub.create(
-      enigma: enigma, config: Config(), delegate: PacketPrinter());
+  final config = Config();
+  // custom factories inject the app's own link subclass (the FAIL policy)
+  final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+  final hub = MagHub(socket,
+    directFactory: DirectFactory(enigma, config),
+    bridgeFactory: DemoBridgeFactory(enigma, config),
+    delegate: PacketPrinter());
 
   // 2. connect to the relay server (B=1): the three-way handshake runs
   //    in the background until the link is [ready]

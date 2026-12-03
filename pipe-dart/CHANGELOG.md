@@ -1,3 +1,19 @@
+## 1.1.0
+
+- Breaking: `MagHub` takes the two factories (`directFactory` /
+  `bridgeFactory`) instead of `enigma` / `config` - applications
+  subclass the factories to inject custom links (e.g. a `BridgeLink`
+  with an application-level FAIL policy).
+- Breaking: `BridgeLink` no longer keeps or re-sends the last "ACK!"
+  on a "connection unconfirmed" "FAIL" - the recovery policy
+  (idempotent resend vs re-handshake) belongs to the application layer
+  now (docs/client.md §4.3); the unsigned "FAIL" still reaches
+  `MagpieDelegate.onPacketReceived`.
+- New: the factories expose `enigma` / `config` to their subclasses.
+- New: `reconnect()` returns a bool - `true` when the re-handshake
+  (re)starts, `false` when the retry budget is exhausted (nothing is
+  sent, the link keeps its state - drop and re-dial it).
+
 ## 1.0.0
 
 - Breaking: `MagLink.received` is renamed to `onReceived`;

@@ -49,7 +49,12 @@ import 'direct.dart';
 /// var enigma = Enigma();
 /// enigma.updateSecrets(secrets);
 /// var config = Config();
-/// var hub = MagHub(socket, enigma: enigma, config: config, delegate: delegate);  // or MagHub.create(...)
+/// var directFactory = DirectFactory(enigma, config);
+/// var bridgeFactory = BridgeFactory(enigma, config);
+/// var hub = MagHub(socket,
+///   directFactory: directFactory,
+///   bridgeFactory: bridgeFactory,
+///   delegate: delegate);  // or MagHub.create(...)
 /// var bridge = hub.connectBridge(server);  // bridge connection (B=1)
 /// var direct = hub.connect(peer);          // direct connection (B=0)
 /// ...
@@ -64,17 +69,17 @@ class MagHub {
   /// Create the hub on a pre-bound `socket`: the app controls the
   /// binding (e.g. a fixed port).
   ///
-  /// [enigma] feeds the encrypted handshake and is shared by every
-  /// bridge link of this hub (docs/client.md section 5.2) - build and load it
-  /// before creating the hub.
+  /// The factories carry the [Enigma] (feeding the encrypted handshake,
+  /// docs/client.md section 5.2) and the [Config] timing knobs - build
+  /// and load the enigma before creating the hub.
   MagHub(this._socket, {
-    required Enigma enigma,
-    required Config config,
+    required DirectFactory directFactory,
+    required BridgeFactory bridgeFactory,
     required MagpieDelegate delegate
   }) : _delegate = delegate {
     // factories
-    _directFactory = DirectFactory(enigma, config);
-    _bridgeFactory = BridgeFactory(enigma, config);
+    _directFactory = directFactory;
+    _bridgeFactory = bridgeFactory;
     // pump the shared socket: route each datagram to its connection;
     // socket-level errors are swallowed (see [_onSocketError])
     _socket.listen(_onEvent, onError: _onSocketError);
@@ -95,20 +100,22 @@ class MagHub {
   final Map<SocketAddress, DirectLink> _directLinks = {};
 
   /// Create the hub: bind the shared UDP socket on [host]:[port]
-  /// (defaults: all IPv4 interfaces, ephemeral port). See the
-  /// [MagHub] constructor for [enigma].
+  /// (defaults: all IPv4 interfaces, ephemeral port); the [enigma]
+  /// feeds the encrypted handshake (docs/client.md section 5.2).
   static Future<MagHub> create({
-    InternetAddress? host,
-    int port = 0,
-    required Enigma enigma,
-    Config? config,
+    InternetAddress? host, int port = 0,
+    required Enigma enigma, Config? config,
     required MagpieDelegate delegate
-  }) async => MagHub(
-    await RawDatagramSocket.bind(host ?? InternetAddress.anyIPv4, port),
-    enigma: enigma,
-    config: config ?? Config(),
-    delegate: delegate,
-  );
+  }) async {
+    config ??= Config();
+    host ??= InternetAddress.anyIPv4;
+    final socket = await RawDatagramSocket.bind(host, port);
+    return MagHub(socket,
+      directFactory: DirectFactory(enigma, config),
+      bridgeFactory: BridgeFactory(enigma, config),
+      delegate: delegate,
+    );
+  }
 
   /// Register a direct link to the peer endpoint [remote] (B=0).
   /// Returns the existing link when that endpoint is already

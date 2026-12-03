@@ -45,8 +45,16 @@ Future<void> main() async {
   final peer = await RawDatagramSocket.bind('127.0.0.1', 0);
 
   // 1. bind the shared socket and create the hub on it
-  var socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
-  var hub = MagHub(socket, enigma: Enigma(), config: Config(), delegate: recorder);
+  final socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final enigma = Enigma();
+  final config = Config();
+  final directFactory = DirectFactory(enigma, config);
+  final bridgeFactory = BridgeFactory(enigma, config);
+  final hub = MagHub(socket,
+    directFactory: directFactory,
+    bridgeFactory: bridgeFactory,
+    delegate: recorder,
+  );
   check(socket.address.address == '127.0.0.1', '1: hub bound to loopback');
   check(socket.port != 0, '1: ephemeral port');
 

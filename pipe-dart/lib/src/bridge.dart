@@ -49,10 +49,11 @@ import 'pipe.dart';
 /// The default implementations build plain pipes; applications with
 /// special needs extend this class and override `createXxx`.
 class BridgeFactory extends BridgePacketFactory {
-  BridgeFactory(this._enigma, this._config);
+  BridgeFactory(this.enigma, this.config);
 
-  final Enigma _enigma;
-  final Config _config;
+  // protected
+  final Enigma enigma;
+  final Config config;
 
   /// Build a pipe bound to the given connection: [target] is the
   /// peer's bid, [source] my own.
@@ -66,8 +67,8 @@ class BridgeFactory extends BridgePacketFactory {
   BridgeLink createLink(RawDatagramSocket socket, SocketAddress remote,{
     required MagpieDelegate delegate
   }) => BridgeLink(this, socket, remote,
-    enigma: _enigma,
-    config: _config,
+    enigma: enigma,
+    config: config,
     delegate: delegate,
   );
 
@@ -127,14 +128,6 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   /// "Allow all" flag enabled by `accept([1, 2, 3])`: data from any bid
   /// is accepted (docs/protocol.md section 6.2).
   bool _allowAll = false;
-
-  /// The last "ACK!" packet, kept for the idempotent resend when the
-  /// server reports the connection unconfirmed (docs/client.md section 4.3).
-  Magpie? _lastAck;
-
-  /// The time of the last "ACK!" resend: rate-limits the idempotent
-  /// resends against FAIL floods (docs/client.md section 4.3).
-  DateTime? _lastAckResend;
 
   /// "SYN?" retries sent since the last handshake began (reset when the
   /// handshake completes).
@@ -210,10 +203,15 @@ class BridgeLink extends BaseLink with PayloadMixIn {
   /// The rate limit itself lives in [needsReconnect]; this only caps the
   /// attempt count at [Config.handshakeRetryLimit] - past it the link
   /// goes quiet and the app decides whether to drop it.
-  void reconnect([DateTime? now]) {
+  ///
+  /// Returns true when the re-handshake (re)starts; false when the retry
+  /// budget is exhausted - nothing is sent, the link keeps its previous
+  /// state (still "ready" if it was) and the caller should drop and
+  /// re-dial the link instead.
+  bool reconnect([DateTime? now]) {
     if (_connectAttempts >= config.handshakeRetryLimit) {
       // give up: keep quiet, the upper layer decides
-      return;
+      return false;
     }
     // count this dial before sending
     _connectAttempts += 1;
@@ -225,10 +223,9 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     _bridgePipes.clear();
     _serverPipe = null;
     _allowAll = false;
-    _lastAck = null;
-    _lastAckResend = null;
     // restart the handshake
     connect(now);
+    return true;
   }
 
   /// Idle-triggered heartbeat (docs/client.md section 6): send a "PING" with
@@ -316,7 +313,6 @@ class BridgeLink extends BaseLink with PayloadMixIn {
     if (bundle is Map) {
       ack = ack.sign(messageKey);
     }
-    _lastAck = ack;
     // signed above for the encrypted mode, unsigned for the plain mode:
     // send it as-is either way
     sendPacket(ack, encryptedMode: false);
@@ -350,37 +346,6 @@ class BridgeLink extends BaseLink with PayloadMixIn {
       encodePayload(request),
       source: source,
     ));
-  }
-
-  /// Handle the "FAIL" reply (docs/client.md section 4.3), identified by the
-  /// payload fields: only "time" - bid allocation failed (the upper
-  /// layer decides to re-request); "src-command" only - the connection
-  /// is unconfirmed, resend the last "ACK!" (idempotent, the token is
-  /// still valid for a while); "src-target"/"sources" - forwarded to
-  /// the pipe for the upper layer to handle.
-  void _handleFail(Magpie packet) {
-    final info = decodePayload(packet.payload);
-    if (info['src-command'] == null) {
-      return;  // bid allocation failed: upper layer decides
-    }
-    if (info['src-target'] != null || info['sources'] != null) {
-      return;  // peer offline / permit failure: upper layer decides
-    }
-    // connection unconfirmed: resend "ACK!" (idempotent), at most once
-    // per second against FAIL floods
-    final now = DateTime.now();
-    final lastResend = _lastAckResend;
-    if (lastResend != null &&
-        now.difference(lastResend) < const Duration(seconds: 1)) {
-      return;
-    }
-    _lastAckResend = now;
-    final ack = _lastAck;
-    if (ack != null) {
-      // byte-identical to the original handshake wave: pre-signed for
-      // the encrypted mode; the plain-mode ACK! must stay unsigned
-      sendPacket(ack, encryptedMode: false);
-    }
   }
 
   /// Accept data from the bids in [sources]: add bridge permits
@@ -523,11 +488,15 @@ class BridgeLink extends BaseLink with PayloadMixIn {
         _handleFinAck(packet);
         break;
       case Command.FAIL:
-        // "connection unconfirmed": resend the last "ACK!" (idempotent);
-        // peer-offline / permit-failure FAILs just flow to the delegate
-        // below - unsigned ones may be forged, see
-        // MagpieDelegate.onPacketReceived (docs/protocol.md section 5.1)
-        _handleFail(packet);
+        // TODO(app): recovery from the "connection unconfirmed" FAIL
+        // (unsigned, payload holding only 'src-command') is the app
+        // subclass's business now - e.g. keep a copy of my own "ACK!",
+        // re-send it (idempotent, rate-limited) while the token may still
+        // verify, and re-handshake when the resends stop healing.
+        // Peer-offline / permit-failure FAILs (signed, with 'src-target'/
+        // 'sources') just flow to the delegate - unsigned ones may be
+        // forged, see MagpieDelegate.onPacketReceived (docs/protocol.md
+        // section 5.1, docs/client.md section 4.3).
         break;
     }
   }

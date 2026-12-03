@@ -61,8 +61,8 @@ void main() {
     'algorithm': HKDF_SHA256_AES_256_GCM,
     'salt': Base64.encode(salt),
     'nonce': Base64.encode(nonce),
-    'tag': Base64.encode(tagBytes),
     'aad': Base64.encode(UTF8.encode('magpie-v1:time=1731648000')),
+    'tag': Base64.encode(tagBytes),
   };
   final secretB64 = Base64.encode(ciphertext);
 
