@@ -45,6 +45,8 @@ class DirectPacket(BasePacket):
         exposes the parse-facing constructor and the create() constructor.
     """
 
+    __slots__ = ()
+
     def __init__(self, packet: Packet):
         """ Wrap a parsed or freshly built inner packet as a direct packet,
             asserting that no bridge ids are carried (B=0, target=source=0).

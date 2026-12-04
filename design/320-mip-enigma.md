@@ -102,6 +102,7 @@
         "algorithm": "HKDF-SHA256+AES-256-GCM",
         "salt": "{Base64 编码的 16 字节 salt，一次性 CSPRNG}",
         "nonce": "{Base64 编码的 12 字节 nonce，一次性 CSPRNG}",
+        "aad": "{Base64 编码的 'magpie-v1:time=1731648000'}",
         "tag": "{Base64 编码的 16 字节 tag}"
     },
     "secret": "{Base64 编码的加密后的 secret，即 ciphertext}",
@@ -134,6 +135,7 @@
         "algorithm": "HKDF-SHA256+AES-256-GCM",
         "salt": "{Base64 编码的 16 字节 salt，一次性 CSPRNG}",
         "nonce": "{Base64 编码的 12 字节 nonce，一次性 CSPRNG}",
+        "aad": "{Base64 编码的 'magpie-v1:time=1731648000'}",
         "tag": "{Base64 编码的 16 字节 tag}"
     },
     "secret": "{Base64 编码的加密后的 secret，即 ciphertext}",

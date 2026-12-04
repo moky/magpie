@@ -47,6 +47,8 @@ class BridgePacket(BasePacket):
         the sign() method inherited from BasePacket.
     """
 
+    __slots__ = ()
+
     def __init__(self, packet: Packet):
         """ Wrap a parsed or freshly built inner packet as a bridge packet,
             asserting that the bridge flag is set (B=1).

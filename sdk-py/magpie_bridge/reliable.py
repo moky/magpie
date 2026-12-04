@@ -48,6 +48,8 @@ class BasePacket(Packet):
         one-line human-readable dump.
     """
 
+    __slots__ = ('__packet',)
+
     def __init__(self, packet: Packet):
         """ Wrap the inner packet as the delegation target.
 
@@ -160,6 +162,8 @@ class ReliablePacket(BasePacket):
         makes re-signing (secret rotation) a plain packet.sign(new_secret)
         call that replaces the attachment.
     """
+
+    __slots__ = ('__attachment',)
 
     def __init__(self, packet: Packet, attachment: bytes):
         """ Wrap a packet with an already computed attachment (32 bytes).

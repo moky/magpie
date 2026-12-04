@@ -58,6 +58,8 @@ class Magpie(ABC):
         All properties are read-only.
     """
 
+    __slots__ = ()
+
     @property
     @abstractmethod
     def target(self) -> int:
@@ -135,6 +137,8 @@ r"""
 class Packet(Magpie, ABC):
     """ A Magpie whose header-level flags (A/B/C/D/E) and the two lengths
         are visible; this is the shape MessagePacket implements. """
+
+    __slots__ = ()
 
     @property
     @abstractmethod

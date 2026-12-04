@@ -140,7 +140,7 @@ class Record:
     persistent object reference (key() derives from it).
     """
 
-    __slots__ = ['__socket', '__buffer', '__slot_capacity']
+    __slots__ = ['__socket', '__buffer', '__slot_capacity', '__secret']
 
     def __init__(self, bid: int, socket: SocketAddress, secret: bytes,
                  max_entries: int = 256):
@@ -149,6 +149,9 @@ class Record:
             raise ValueError('secret must be 32 bytes')
         self.__socket = socket
         self.__slot_capacity = int(max_entries)
+        # cached bytes copy: read on every verify/sign, immutable after
+        # construction (mirrored at OFF_SECRET in the buffer)
+        self.__secret = secret
         buf = bytearray(HEADER_SIZE + self.__slot_capacity * SLOT_SIZE)
         self.__buffer: bytearray = buf
         # secret
@@ -189,7 +192,7 @@ class Record:
 
     @property
     def secret(self) -> bytes:
-        return bytes(self.__buffer[OFF_SECRET:OFF_SECRET + 32])
+        return self.__secret
 
     @property
     def hash31(self) -> int:

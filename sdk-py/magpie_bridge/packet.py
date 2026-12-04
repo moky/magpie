@@ -52,6 +52,16 @@ class MessagePacket(Packet):
         The header length obeys the formula N = 8 + 8*B + 4*D + 2*E + 4*C.
     """
 
+    __slots__ = [
+        '__buffer',
+        '__ack', '__bid', '__cmd', '__dsn', '__ext',
+        '__header_length', '__payload_length',
+        '__target', '__source',
+        '__sn', '__index', '__count',
+        '__command',
+        '__payload',
+    ]
+
     def __init__(self, buffer: Optional[bytes] = None, *,
                  ack: int, bid: int, cmd: int, dsn: int, ext: int,
                  header_length: int, payload_length: int,

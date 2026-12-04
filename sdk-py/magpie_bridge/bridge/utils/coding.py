@@ -175,12 +175,18 @@ def verify_token(token: str, token_keys: Sequence[bytes],
 class SocketAddress:
     """Client socket identity: (ip, port)."""
 
-    __slots__ = ['__ip', '__port']
+    __slots__ = ['__ip', '__port', '__key']
 
     def __init__(self, ip: str, port: int):
         super().__init__()
         self.__ip = ip
         self.__port = port
+        # cache the identity string: ip/port are immutable after
+        # construction, and key() is called on every received datagram
+        if ':' in ip:
+            self.__key = '[%s]:%d' % (ip, port)
+        else:
+            self.__key = '%s:%d' % (ip, port)
 
     @classmethod
     def from_addr(cls, addr: tuple) -> 'SocketAddress':
@@ -203,10 +209,8 @@ class SocketAddress:
         return self.__ip
 
     def key(self) -> str:
-        """String key used as the allocation-table index."""
-        if ':' in self.__ip:
-            return '[%s]:%d' % (self.__ip, self.__port)
-        return '%s:%d' % (self.__ip, self.__port)
+        """String key used as the allocation-table index (cached)."""
+        return self.__key
 
     def is_loopback(self) -> bool:
         """Whether this is a loopback address (127.0.0.0/8 or ::1)."""

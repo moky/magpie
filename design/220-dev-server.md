@@ -97,7 +97,7 @@ bid (32位无符号整数) 采用**全随机**方式生成：直接在 `0x000100
 
 Record 与 SocketAddress 是按记录数量存在的热对象，实现时建议采用固定实例布局（Python 版使用 __slots__，Java 版无实例字典开销）以消除实例字典内存；Permit 已槽化为定长槽（见下），无持久对象实例。
 
-记录主体采用**单 buffer 定长行**（创建记录时一次分配，随记录回收整体释放）：头部 secret 32 + bid 4 + hash31 4 + ip 16 + port 2 + 保留 1 + offline 1 + last_time 8 + last_noop_time 8 + 保留 2 + cnt 2 = 80 字节（hash31 为自己 socket 的 31 位身份哈希缓存，供通行证匹配复用，见下；`-` 为保留/未定义字节，共 3 B，字节对齐填充），后随槽区（见下）合并存放；**头部字段与槽区 bid/value 均按大端（网络字节序）存储，与协议字段一致**；字段按固定偏移读写（pack/unpack），避免每字段一个对象引用。
+记录主体采用**单 buffer 定长行**（创建记录时一次分配，随记录回收整体释放）：头部 secret 32 + bid 4 + hash31 4 + ip 16 + port 2 + 保留 1 + offline 1 + last_time 8 + last_noop_time 8 + 保留 2 + cnt 2 = 80 字节（hash31 为自己 socket 的 31 位身份哈希缓存，供通行证匹配复用，见下；`-` 为保留/未定义字节，共 3 B，字节对齐填充），后随槽区（见下）合并存放；**头部字段与槽区 bid/value 均按大端（网络字节序）存储，与协议字段一致**；字段按固定偏移读写（pack/unpack），避免每字段一个对象引用（secret 例外：创建时缓存字节副本，供 verify/sign 热路径直接读取，buffer 内仍镜像存储）。
 
 allowlist 槽区与头部共用**单 buffer 定长槽**：
 

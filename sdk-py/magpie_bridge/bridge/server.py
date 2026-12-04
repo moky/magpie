@@ -30,6 +30,7 @@
 
 import queue
 import socket
+import time
 from typing import List, Optional
 
 from .utils import log
@@ -86,13 +87,23 @@ class Server:
         self.__manager = Manager(self.__manager_queue, self.__config,
                                  self.__bids, self.__sock, counters)
 
+    @property
+    def running(self) -> bool:
+        return self.__running
+
     #
     #   lifecycle
     #
 
     def run(self):
-        """Bind the UDP socket, load enigma_secrets, start the worker threads and
-        receive datagrams on the main thread."""
+        self.setup()
+        try:
+            self.handle()
+        finally:
+            self.finish()
+
+    def setup(self):
+        """Bind the UDP socket, load enigma_secrets, start the worker threads."""
         self._bind()
         preprocessor = self.__preprocessor
         forwarders = self.__forwarders
@@ -117,22 +128,44 @@ class Server:
             f.start()
         manager.start()
         preprocessor.start()
-        # the main thread is the receiver: blocking recvfrom feeds the
-        # waiting queue; stop() closes the socket to wake it up
+
+    def finish(self):
+        """ Cleanup """
+        pass
+
+    def handle(self):
+        """Receive datagrams on the main thread."""
+        while self.running:
+            try:
+                self.process()
+            except KeyboardInterrupt:
+                clazz = f'{type(self).__module__}.{type(self).__name__}'
+                log.warning('%s > shutdown now!', clazz)
+                self.stop()
+            except Exception as error:
+                clazz = f'{type(self).__module__}.{type(self).__name__}'
+                log.error('%s > process error: %s', clazz, error)
+                # throttle the loop in case the socket stays broken
+                # (recvfrom would raise again immediately, spamming logs)
+                time.sleep(0.1)
+
+    def process(self):
         try:
-            while self.__running:
-                data, addr = self.__sock.recvfrom(65535)
-                address = SocketAddress.from_addr(addr)
-                log.debug('recv %d bytes from %s', len(data), address.key())
-                try:
-                    self.__waiting_queue.put_nowait((address, data))
-                except queue.Full:
-                    log.warning('waiting queue full, dropped %d bytes from %s',
-                                len(data), address.key())
+            data, addr = self.__sock.recvfrom(65535)
         except OSError:
-            pass
-        except KeyboardInterrupt:
-            self.stop()
+            # stop() closes the socket to wake this loop up: a quiet
+            # return ends the loop; any other error is a real fault
+            if self.running:
+                raise
+            # [Errno 9] Bad file descriptor
+            return
+        address = SocketAddress.from_addr(addr)
+        log.debug('recv %d bytes from %s', len(data), address.key())
+        try:
+            self.__waiting_queue.put_nowait((address, data))
+        except queue.Full:
+            log.warning('waiting queue full, dropped %d bytes from %s',
+                        len(data), address.key())
 
     def stop(self):
         """Stop the workers and close the UDP socket."""
